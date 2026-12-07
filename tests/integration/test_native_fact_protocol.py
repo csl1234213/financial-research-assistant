@@ -25,6 +25,7 @@ Q = "贵州茅台2025年总资产是多少？"
     [
         ("ok", 200),
         ("retry", 200),
+        ("unavailable", 502),
         ("rate_limit", 429),
         ("invalid_json", 422),
         ("missing", 422),
@@ -66,7 +67,8 @@ def test_native_fact_endpoint(case, expected, request, monkeypatch):
     monkeypatch.setattr(chat, "configured_provider", lambda *_: None if case == "unsupported" else provider)
     monkeypatch.setattr(chat, "can_chat", lambda *_: True)
     monkeypatch.setattr(chat, "record_usage", lambda **kw: True)
-    monkeypatch.setattr(native_fact, "finish_trace", lambda *args: None)
+    traces = []
+    monkeypatch.setattr(native_fact, "finish_trace", lambda *args: traces.append(args))
     original = verified_fact.lookup_persisted_financial_fact
     seen = []
 
@@ -93,7 +95,7 @@ def test_native_fact_endpoint(case, expected, request, monkeypatch):
         if "format" in body:
             if case == "rate_limit":
                 return httpx.Response(429)
-            if case == "retry" and len(requests) == 1:
+            if case == "unavailable" or (case == "retry" and len(requests) == 1):
                 raise httpx.ConnectError("fixture")
             assert body["format"]["additionalProperties"] is False
             values = fields.copy()
@@ -132,6 +134,28 @@ def test_native_fact_endpoint(case, expected, request, monkeypatch):
     response = TestClient(app).post("/api/v1/chat/native-fact", json={"question": Q})
     assert response.status_code == expected, response.text
     assert len(seen) <= 1 and len(requests) <= 4
+    if case != "unsupported":
+        trace, status, meta = traces[0]
+        path = [span.node_name for span in trace.spans]
+        assert path[-1] == ("fact_finalize" if expected == 200 else "safe_failure")
+        assert meta["model_count"] == len(requests) == len(meta["usage"]["calls"])
+        assert meta["tool_count"] == path.count("tool_execution")
+        if case == "unavailable":
+            assert path == ["fact_plan", "structured_intent", "structured_intent", "safe_failure"]
+            assert meta["retry_count"] == 1 and seen == []
+        if case in {"ok", "retry"}:
+            assert path == ["fact_plan"] + ["structured_intent"] * (1 + int(case == "retry")) + [
+                "tool_selection", "tool_validation", "tool_execution", "answer_generation",
+                "evidence_validation", "fact_finalize"]
+        if case == "ok":
+            # Same compiled graph, different owner in same tenant: no stale tool result.
+            principal.id += 1
+            other = TestClient(app).post("/api/v1/chat/native-fact", json={"question": Q})
+            assert other.status_code == 409 and "citations" not in other.json()
+            assert traces[-1][2]["model_count"] == 2
+            assert traces[-1][2]["tool_count"] == 1
+            assert all(m["role"] != "tool" for req in requests[3:] for m in req["messages"])
+            assert seen.pop()["owner_user_id"] == principal.id
     if case in {"rate_limit", "invalid_json", "missing", "type", "year", "extra", "refusal", "truncated",
                 "unknown", "scope_mismatch", "injected_tenant", "duplicate", "unsupported"}:
         assert seen == []

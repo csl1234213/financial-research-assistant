@@ -1,5 +1,33 @@
 # 工程能力验证记录：首个可独立验收的 P0 切片
 
+## P0-04：同一张图，两条发布路径
+
+普通 Chat 继续经 runtime.run_agent、factory 和原 checkpointer 进入同步图。START 根据**服务端 Runtime Context**选边：无 native_runtime 时仍为 plan → execute（core_engine.run_rag）→ finalize。没有根据模型输出或请求中的模式字符串自动切到工具路径。Selected 与 verified SSE 未改。
+
+认证的 POST /api/v1/chat/native-fact 经 research 调用同一编译图的 ainvoke。下面是协议测试通过 API 捕获并断言的实际 span 顺序，不是模型自述：
+
+    fact_plan → structured_intent → tool_selection → tool_validation
+      → tool_execution → answer_generation → evidence_validation → fact_finalize
+
+| JD 能力 | 执行位置与判据 |
+|---|---|
+| State / 身份 | graph.AgentGraphState.native 按请求初始化。状态从 expected、semantics 到 choice、authorized、fact、candidate、verified、published；模型没有写 State 的通道。身份、Provider、时限和 trace 在服务端 context，不写入 checkpoint。 |
+| Node / Tool | native_nodes.schema、choose、generate 分别发送 Ollama 的 Schema、tools、tool 消息。validate 仅允许参数一致的一次 verified_fact；execute 调已有 ToolEngine；evidence 与可信答案逐字比较，引用由数据库结果提供。 |
+| Conditional Edge | 每个阶段根据结果前进或转 safe_failure；仅连接错误可在剩余时间允许时回到同一个模型节点，全请求最多一次。持续连接失败的实测路径：fact_plan → structured_intent → structured_intent → safe_failure，零次工具。429 原样为 429，权限错误、证据不足、篡改均不切回普通 Chat。 |
+| Trace / 用量 | 记录实际节点顺序、耗时、错误分类、模型尝试、工具进入次数和重试数；失败的上游调用计为用量未知，不计成零 token。recursion_limit=16 只是附加保护。 |
+| 权限 / 持久化 | owner 模式的候选与冲突 SQL 均先限制到该租户及 Owner 的文档，再做金额、版本及数量判断；不传 Owner 的租户共享语义不变。同步图的 InMemorySaver、用户/线程隔离有回归。native 请求不启用持久 checkpoint，不承诺崩溃续跑。 |
+
+**资源保护**：每次工具等待最多 5 秒且受剩余总预算约束。读库在独立线程；504 是停止等待，不是已中止 SQL。尚未对真实 PG 做 statement_timeout 实验。若加入数据库侧限制，应在单次只读事务内 SET LOCAL，按剩余预算设置并核验连接池复用后不泄漏；本轮没有改变数据库全局配置。
+
+**成本对照**：正常工具演示路径 3 次模型、1 次工具；一次连接重试时为 4 次模型尝试。既有确定性 Fact 命中无需模型生成。后续比较应冻结同一题集、用户和证据版本，分别统计联合正确率、合理拒答、调用数、真实上游 token 和端到端延迟，再决定是否改变默认路径。这里没有实测模型性能或成本结论。
+
+**测试与边界**：权限修复前置套件 40 passed。运行
+`python -m pytest -q tests/integration/test_native_fact_protocol.py tests/test_langgraph_agent.py tests/test_agent_runtime.py tests/integration/test_native_chat_transport.py tests/integration/test_chat_api.py tests/test_structured_financial_query.py tests/evaluation/test_local_ollama_probes.py tests/tools --disable-warnings --tb=short`：203 passed，1 warning。含同租户不同 Owner 的事实/冲突、同一编译图跨请求不泄漏、不可恢复故障零执行、Trace 顺序、持续失败、伪造答案拒绝及普通 RAG。模型 HTTP 对端为模拟；SQLite 工具查询、图和 API 真执行。真实 Ollama 本机端口不可达；真实 PostgreSQL checkpoint 恢复未执行。
+
+**CI 快照**：基线 77197be 的 evaluation-contract 已绿（含原 UTF-8 回归）；coverage 红，日志包含外部合格 PDF 缺失、历史 Git 对象不可用及测试中的 Ollama 注册状态问题，docker-compose-build 跳过。未改测试阈值或据此宣称全 CI 通过。
+
+**面试说明**：Node 是可观测的业务决策或执行步骤；Tool 是可被授权的实际能力。把授权、模型候选和数据库结果区分存放，才有可能解释一笔回答为什么发布、为什么拒绝，以及出错后有没有再次访问数据库。不能用“流程走完”代替证据正确。
+
 ## P0-03：受约束意图与原生工具往返
 
 最终本地回归：下述 pytest 命令 705 passed、1 warning（55.86s），包含 19 个新 API/协议场景。历史 UTF-8 探针文件独立执行 5 passed。真实模型 smoke：NOT_EXECUTED。
