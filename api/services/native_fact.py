@@ -17,7 +17,7 @@ from config.llm import LLM_TOTAL_DEADLINE
 from core.intent_analyzer import IntentAnalyzer
 from llm.providers.provider_exceptions import ProviderError
 from llm.providers.provider_models import ChatRequest
-from llm.usage import collect_usage, record_usage, summarize_usage
+from llm.usage import collect_usage, record_failed_usage, record_usage, summarize_usage
 from observability.tracer import add_span, finish_trace, start_trace
 
 TOOL_TIMEOUT = 5
@@ -72,10 +72,14 @@ async def research(provider, question, tenant, user, language):
                 add_span(trace, stage, status="success", duration_ms=(time.monotonic() - started) * 1000)
                 return response
             except httpx.ConnectError:
+                record_failed_usage(provider.provider_name, provider.model)
                 if attempt or retries:
                     raise
                 retries += 1
                 await asyncio.sleep(0.05)
+            except Exception:
+                record_failed_usage(provider.provider_name, provider.model)
+                raise
 
     try:
         async with asyncio.timeout(LLM_TOTAL_DEADLINE):
@@ -149,6 +153,9 @@ async def research(provider, question, tenant, user, language):
     except (TimeoutError, httpx.TimeoutException) as exc:
         failure = "NATIVE_DEADLINE"
         raise HTTPException(504, failure) from exc
+    except httpx.HTTPStatusError as exc:
+        failure = "UPSTREAM_RATE_LIMIT" if exc.response.status_code == 429 else "UPSTREAM_HTTP_ERROR"
+        raise HTTPException(429 if exc.response.status_code == 429 else 502, failure) from exc
     except (ProviderError, httpx.HTTPError, ValueError, NotImplementedError) as exc:
         failure = type(exc).__name__
         raise HTTPException(502, "NATIVE_PROTOCOL_UNAVAILABLE") from exc
@@ -156,4 +163,5 @@ async def research(provider, question, tenant, user, language):
         failure = exc.detail
         raise
     finally:
-        await run_in_threadpool(finish_trace, trace, status, {"retry_count": retries, "failure": failure})
+        await run_in_threadpool(finish_trace, trace, status, {"retry_count": retries, "failure": failure,
+                                                              "usage": summarize_usage(calls)})

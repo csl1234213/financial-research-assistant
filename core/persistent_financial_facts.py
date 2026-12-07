@@ -528,6 +528,7 @@ class SQLFinancialFactRepository:
         document_version: str | None = None,
         accounting_standard: str | None = None,
         latest: bool = False,
+        owner_user_id: int | None = None,
     ) -> tuple[FinancialFact, ...]:
         if fiscal_year is not None and latest:
             raise ValueError("choose explicit fiscal_year or latest, not both")
@@ -536,6 +537,8 @@ class SQLFinancialFactRepository:
             FinancialFactRecord.canonical_metric == metric,
         )
         company_id = canonical_company(company)
+        if owner_user_id is not None:
+            statement = statement.where(FinancialFactRecord.document_id.in_(self._owned_documents(owner_user_id)))
         statement = statement.where(
             (FinancialFactRecord.company_id == company_id) | (FinancialFactRecord.company_name.ilike(company))
         )
@@ -668,8 +671,14 @@ class SQLFinancialFactRepository:
             return FinancialFactLookupResult(FactLookupStatus.AMBIGUOUS, facts)
         return FinancialFactLookupResult(FactLookupStatus.FOUND, facts)
 
-    def find_conflicts(self, *, document_id: str | None = None) -> tuple[PersistedConflict, ...]:
+    def _owned_documents(self, owner_user_id: int):
+        return select(Document.id).where(Document.tenant_id == self.tenant_id,
+                                         Document.uploaded_by_user_id == owner_user_id)
+
+    def find_conflicts(self, *, document_id: str | None = None, owner_user_id: int | None = None) -> tuple[PersistedConflict, ...]:
         statement = select(FinancialFactConflictRecord).where(FinancialFactConflictRecord.tenant_id == self.tenant_id)
+        if owner_user_id is not None:
+            statement = statement.where(FinancialFactConflictRecord.document_id.in_(self._owned_documents(owner_user_id)))
         if document_id is not None:
             statement = statement.where(FinancialFactConflictRecord.document_id == int(document_id))
         return tuple(

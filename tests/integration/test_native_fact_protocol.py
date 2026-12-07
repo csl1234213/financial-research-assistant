@@ -25,6 +25,7 @@ Q = "贵州茅台2025年总资产是多少？"
     [
         ("ok", 200),
         ("retry", 200),
+        ("rate_limit", 429),
         ("invalid_json", 422),
         ("missing", 422),
         ("type", 422),
@@ -90,6 +91,8 @@ def test_native_fact_endpoint(case, expected, request, monkeypatch):
         assert req.url.path == "/api/chat" and body["stream"] is False
         message = {"role": "assistant", "content": ""}
         if "format" in body:
+            if case == "rate_limit":
+                return httpx.Response(429)
             if case == "retry" and len(requests) == 1:
                 raise httpx.ConnectError("fixture")
             assert body["format"]["additionalProperties"] is False
@@ -129,6 +132,9 @@ def test_native_fact_endpoint(case, expected, request, monkeypatch):
     response = TestClient(app).post("/api/v1/chat/native-fact", json={"question": Q})
     assert response.status_code == expected, response.text
     assert len(seen) <= 1 and len(requests) <= 4
+    if case in {"rate_limit", "invalid_json", "missing", "type", "year", "extra", "refusal", "truncated",
+                "unknown", "scope_mismatch", "injected_tenant", "duplicate", "unsupported"}:
+        assert seen == []
     if expected == 200:
         assert len(seen) == 1 and seen[0]["owner_user_id"] == owner.id
         assert response.json()["usage"]["total_tokens"] is None
