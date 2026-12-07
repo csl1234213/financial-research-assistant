@@ -675,10 +675,14 @@ class SQLFinancialFactRepository:
         return select(Document.id).where(Document.tenant_id == self.tenant_id,
                                          Document.uploaded_by_user_id == owner_user_id)
 
-    def find_conflicts(self, *, document_id: str | None = None, owner_user_id: int | None = None) -> tuple[PersistedConflict, ...]:
+    def find_conflicts(
+        self, *, document_id: str | None = None, owner_user_id: int | None = None
+    ) -> tuple[PersistedConflict, ...]:
         statement = select(FinancialFactConflictRecord).where(FinancialFactConflictRecord.tenant_id == self.tenant_id)
         if owner_user_id is not None:
-            statement = statement.where(FinancialFactConflictRecord.document_id.in_(self._owned_documents(owner_user_id)))
+            statement = statement.where(
+                FinancialFactConflictRecord.document_id.in_(self._owned_documents(owner_user_id))
+            )
         if document_id is not None:
             statement = statement.where(FinancialFactConflictRecord.document_id == int(document_id))
         return tuple(
