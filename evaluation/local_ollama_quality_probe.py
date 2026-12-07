@@ -73,8 +73,12 @@ def _canonical_question(case_id: str, audit_row: dict[str, Any]) -> str:
     answer pipeline.  Follow-up markers are rebuilt from the same dataset.
     """
 
-    if FROZEN_DATASET.is_file():
-        frozen = json.loads(FROZEN_DATASET.read_text(encoding="utf-8"))
+    subset = ROOT / "evaluation/datasets/p1_3_5_semantic_recheck_5.json"
+    for path in (FROZEN_DATASET, subset):
+        if not path.is_file():
+            continue
+        dataset = json.loads(path.read_text(encoding="utf-8"))
+        frozen = dataset["cases"] if path == subset else dataset
         item = next((row for row in frozen if str(row.get("id")) == case_id), None)
         if item is not None:
             return _resolved_evidence_question(item)
