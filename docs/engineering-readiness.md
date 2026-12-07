@@ -1,5 +1,28 @@
 # 工程能力验证记录：首个可独立验收的 P0 切片
 
+## P0-03：受约束意图与原生工具往返
+
+最终本地回归：下述 pytest 命令 705 passed、1 warning（55.86s），包含 19 个新 API/协议场景。历史 UTF-8 探针文件独立执行 5 passed。真实模型 smoke：NOT_EXECUTED。
+
+**可调用入口**：已认证用户 POST `/api/v1/chat/native-fact`，例如 `{"question":"贵州茅台2025年总资产是多少？","answer_language":"zh-CN"}`。需要该用户配置默认本地 Ollama、模型支持 tools，且本人拥有可验证的来源文档。不修改普通 Chat、Selected 或财务 SSE。本入口是独立的自包含单指标查询，不支持多轮省略、开放域推理或自动降级到普通聊天。
+
+| 能力 / JD | 代码及实际路径 | 限制 |
+|---|---|---|
+| 原生 Structured Output | OllamaProvider.native_turn → POST /api/chat 携带 JSON Schema 对象 format → ChatResponse.structured_result → FactIntent 严格校验 | 非 JSON 返回 STRUCTURED_OUTPUT_ERROR；缺字段、额外字段、类型或语义错不执行工具。 |
+| 原生 Function Calling | research → 带 tools 的模型请求 → assistant.message.tool_calls → allowlist → ToolEngine.execute → VerifiedFactTool → 原生 role=tool、tool_name → 模型 final | Ollama 按名称关联，本流程一次仅一条调用；不伪造 tool_call_id。 |
+| 证据与权限 | 用户和租户来自后端鉴权；只接受与原问题 IntentAnalyzer/指标注册表一致的字段。lookup_persisted_financial_fact 校验租户、可选文档 Owner、期间、口径、VERIFIED 行与来源定位 | 无唯一可信事实即拒绝。模型最终文本必须与已校验的财务呈现逐字相等；引用来自工具，模型无权提供引用。 |
+| 不确定性与可观测性 | 三次逻辑模型调用、一次只读工具、全程 LLM_TOTAL_DEADLINE；仅 connect error 全流程最多额外重试一次。5 秒工具等待上限；Trace 记录阶段、耗时、重试及结果；请求级 usage 只汇总上游报告值 | 超时不会强杀已启动的同步 DB 线程，迟到结果丢弃。未测服务端 statement timeout、真实模型成功率或成本。 |
+
+协议示意：第一轮输出对象含 company、fiscal_year（整数）、metric（注册表规范名）、query_type=FINANCIAL_FACT_QUERY。第二轮发送的是真实 tools 定义，接受例如 `{"function":{"name":"verified_fact","arguments":{...}}}`；第三轮携带前轮 assistant 消息和 `{"role":"tool","tool_name":"verified_fact","content":"<工具结果 JSON>"}`。Prompt 描述不是 Schema；规则路由不是 Function Calling；工具的 Python 实现只是闭环中的执行节点。没有改变 LangGraph 的边。
+
+**Provider 矩阵（本仓库适配器，而非厂商总体能力）**：Ollama 接入原生 Schema 与 tools；OpenAI、DeepSeek、Gemini 等未接入此 native_turn 路径，默认拒绝。P0-02 的原生流式仍限问候/致谢。协议测试使用 httpx.MockTransport，不证明本地安装的任意模型支持上述协议。检查 127.0.0.1:11434/api/tags 连接失败；无付费调用。
+
+**可复现测试**：`python -m pytest -q tests/evaluation tests/test_langgraph_agent.py tests/test_prompt_registry.py tests/integration/test_native_fact_protocol.py tests/integration/test_native_chat_transport.py tests/integration/test_chat_api.py tests/test_structured_financial_query.py tests/tools tests/test_agent_runtime.py tests/test_provider_runtime_contract.py --disable-warnings`。新协议用例通过 FastAPI、真实工具注册表、从测试 PDF 提取并持久化的 SQLite Fact；替换模型 HTTP 对端、测试身份与记账，不是生产运行或真实模型测试。
+
+**CI 乱码来源**：完整 formal_20260916 结果不在 clean checkout，旧 probe 会回退到已损坏审计文本。保留完整数据优先级，缺行才查受 Git 管理的 p1_3_5_semantic_recheck_5.json；源自提交 3b8485d，工作文件与 Git blob 字节 SHA256 均为 a40d9838af02ce685306c41c1e96ccc0e0a9919551d9ab886a749acef3f43ee1。ZH-008 对应历史消息 236，question/original_question 一致。没有改题目、预期来源或答案。
+
+**面试讲解**：模型提出意图和工具请求，程序决定能否执行。假如模型给出合法 JSON 但换了公司，Schema 可以通过，业务校验仍会拒绝。只有核实权限和财务证据的工具结果才能送回模型；最终文本若多写一个未验证的数值，同样不会发布。
+
 ## P0-02：安全社交回合的原生流
 
 基线 18087eb。调用链：Chat.tsx → sendStreamingChat(fetch + AbortSignal) → POST /api/v1/chat 的原有身份和配额检查 → social_choices → 租户与用户的默认 Ollama 配置 → OllamaProvider.stream_chat → 本地 /api/chat（stream=true，逐行读取 NDJSON）→ SSE status/delta/complete 或终止 error。一个完成回合记录一次 CHAT_REQUEST，usage 仅取上游计数；不记录推测的 token、费用或 TTFT。断流不重试，不把部分结果当完成。不支持的默认 provider 对社交请求返回 verified_fallback 状态，继续原有受保护路径。

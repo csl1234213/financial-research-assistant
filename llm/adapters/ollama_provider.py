@@ -16,7 +16,7 @@ from ..providers.provider_exceptions import (
     ProviderTimeoutError,
 )
 from ..providers.provider_guard import normalize_local_ollama_url
-from ..providers.provider_models import ChatRequest, ChatResponse, ProviderCapability
+from ..providers.provider_models import ChatRequest, ChatResponse, GenerationStatus, ProviderCapability
 from ..providers.timeout_policy import effective_timeout, invoke_with_deadline
 
 
@@ -40,6 +40,9 @@ class OllamaProvider(BaseProvider):
     def get_capability(self) -> ProviderCapability:
         return ProviderCapability(
             supports_stream=True,
+            supports_json_mode=True,
+            supports_function_call=True,
+            supports_tools=True,
             supports_cancellation=True,
             supports_system_prompt=True,
             max_context_tokens=8192,
@@ -126,6 +129,41 @@ class OllamaProvider(BaseProvider):
                 "latency_seconds": round(time.monotonic() - started, 3),
             },
         )
+
+    async def native_turn(self, request: ChatRequest, *, response_schema=None, tools=None) -> ChatResponse:
+        self._validate_local_endpoint()
+        messages = ([{"role": "system", "content": request.system_prompt}] if request.system_prompt else [])
+        payload = {"model": self.model, "messages": messages + request.messages, "stream": False, "think": False,
+                   "options": {"num_predict": request.max_tokens or 512, "temperature": 0}}
+        if response_schema is not None:
+            payload["format"] = response_schema
+        if tools is not None:
+            payload["tools"] = tools
+        async with httpx.AsyncClient(timeout=self._timeout_config(request), trust_env=False) as client:
+            response = await client.post(f"{self._base_url}/api/chat", json=payload)
+            response.raise_for_status()
+            body = response.json()
+        if (not isinstance(body, dict) or body.get("done") is not True
+                or body.get("done_reason") != "stop" or body.get("error")):
+            raise ProviderError("INCOMPLETE_NATIVE_TURN")
+        message = body.get("message")
+        if not isinstance(message, dict) or message.get("role") != "assistant" or message.get("refusal"):
+            raise ProviderError("INVALID_NATIVE_MESSAGE")
+        content, calls = message.get("content"), message.get("tool_calls", [])
+        if not isinstance(content, str) or not isinstance(calls, list) or not all(isinstance(c, dict) for c in calls):
+            raise ProviderError("INVALID_NATIVE_MESSAGE")
+        inp, out = body.get("prompt_eval_count"), body.get("eval_count")
+        total = inp + out if all(type(n) is int and n >= 0 for n in (inp, out)) else None
+        result = ChatResponse(content, self.provider_name, self.model, inp, out, total, tool_calls=tuple(calls))
+        if response_schema is not None:
+            try:
+                obj = json.loads(content)
+                if not isinstance(obj, dict):
+                    raise ValueError("Expected object")
+                result.structured_result = obj
+            except ValueError:
+                result.generation_status = GenerationStatus.STRUCTURED_OUTPUT_ERROR
+        return result
 
     async def stream_chat(self, request: ChatRequest):
         """Native NDJSON deltas. EOF without done is a failure, never replay."""

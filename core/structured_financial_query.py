@@ -212,6 +212,7 @@ def lookup_persisted_financial_fact(
     tenant_id: int,
     response_language: str | None = None,
     session_factory: Callable[[], Any] = SessionLocal,
+    owner_user_id: int | None = None,
 ) -> StructuredFinancialQueryResult:
     """Perform a tenant-scoped, fail-closed lookup and adapt its evidence."""
 
@@ -352,7 +353,8 @@ def lookup_persisted_financial_fact(
 
         fact = facts[0]
         document = session.get(Document, int(fact.document_id or 0))
-        if document is None or document.tenant_id != tenant_id:
+        if (document is None or document.tenant_id != tenant_id
+                or (owner_user_id is not None and document.uploaded_by_user_id != owner_user_id)):
             trace.update(
                 structured_lookup_status=StructuredLookupStatus.NOT_FOUND.value,
                 fallback_reason="fact_document_tenant_scope_validation_failed",

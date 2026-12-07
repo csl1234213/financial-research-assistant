@@ -6,12 +6,14 @@ from typing import Optional
 from fastapi import APIRouter, Depends, HTTPException, Request
 from fastapi.responses import StreamingResponse
 from sqlalchemy.orm import Session
+from starlette.concurrency import run_in_threadpool
 
 from api.schemas.request import ChatRequest
 from api.schemas.response import ChatResponse
 from api.services.chat_service import ChatService
+from api.services.native_fact import research
 from api.services.social_stream import NativeStreamResponse, configured_provider, social_choices, social_events
-from auth.dependencies import get_optional_user
+from auth.dependencies import get_current_user, get_optional_user
 from config import LLM_TOTAL_DEADLINE
 from core.usage_events import ResourceType, UsageEvent
 from llm.providers.provider_exceptions import ProviderTimeoutError
@@ -24,6 +26,24 @@ router = APIRouter(tags=["Chat"])
 
 chat_service = ChatService()
 logger = logging.getLogger(__name__)
+
+
+@router.post("/chat/native-fact")
+async def native_fact(request: ChatRequest, db: Session = Depends(get_db), user: User = Depends(get_current_user)):
+    if request.stream or request.company is not None or len(request.question) > 2000:
+        raise HTTPException(422, "EXPLICIT_SELF_CONTAINED_QUERY_REQUIRED")
+    if not await run_in_threadpool(can_chat, db, user.tenant_id):
+        raise HTTPException(429, "Chat limit exceeded.")
+    provider = await run_in_threadpool(configured_provider, db, user)
+    if provider is None:
+        raise HTTPException(503, "NATIVE_PROTOCOL_NOT_CONFIGURED")
+    result = await research(provider, request.question, user.tenant_id, user.id, request.answer_language)
+    saved = await run_in_threadpool(record_usage, tenant_id=user.tenant_id, user_id=user.id,
+        event_type=UsageEvent.CHAT_REQUEST, resource_type=ResourceType.CHAT, db=db,
+        metadata={"endpoint": "/api/v1/chat/native-fact", "usage": result["usage"]})
+    if saved is None:
+        raise HTTPException(503, "USAGE_RECORD_UNAVAILABLE")
+    return result
 
 
 def _sse_event(event: str, payload: dict) -> str:

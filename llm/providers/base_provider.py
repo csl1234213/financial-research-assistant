@@ -12,6 +12,10 @@ from .provider_models import ChatRequest, ChatResponse, ProviderCapability
 
 
 class BaseProvider(ABC):
+    async def native_turn(self, request: ChatRequest, *, response_schema=None, tools=None) -> ChatResponse:
+        """Never emulate provider-native protocols with a prompt."""
+        raise NotImplementedError("NATIVE_PROTOCOL_UNSUPPORTED")
+
     @abstractmethod
     def chat(self, request: ChatRequest) -> ChatResponse:
         pass

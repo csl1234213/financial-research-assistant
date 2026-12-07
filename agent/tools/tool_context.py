@@ -32,3 +32,4 @@ class ToolContext:
     # request scope.  Tools must not derive tenant scope from user-controlled
     # ``parameters``.
     tenant_id: Optional[int] = None
+    user_id: Optional[int] = None
