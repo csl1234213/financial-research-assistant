@@ -35,14 +35,16 @@ def _safe_filename(filename: str | None) -> str:
 
 
 @router.post("/upload")
-async def upload_pdf(
+def upload_pdf(
     file: UploadFile = File(...),
     db: Session = Depends(get_db),
     current_user: User = Depends(get_current_user),
 ):
     filename = _safe_filename(file.filename)
 
-    content = await file.read(MAX_UPLOAD_BYTES + 1)
+    # FastAPI dispatches this synchronous handler to its bounded worker pool.
+    # Keep validation, disk access and the request's SQL session in one call.
+    content = file.file.read(MAX_UPLOAD_BYTES + 1)
     if len(content) > MAX_UPLOAD_BYTES:
         raise HTTPException(
             status_code=413,
