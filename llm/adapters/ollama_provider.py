@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import json
 import time
 
 import httpx
@@ -38,6 +39,8 @@ class OllamaProvider(BaseProvider):
 
     def get_capability(self) -> ProviderCapability:
         return ProviderCapability(
+            supports_stream=True,
+            supports_cancellation=True,
             supports_system_prompt=True,
             max_context_tokens=8192,
         )
@@ -123,6 +126,33 @@ class OllamaProvider(BaseProvider):
                 "latency_seconds": round(time.monotonic() - started, 3),
             },
         )
+
+    async def stream_chat(self, request: ChatRequest):
+        """Native NDJSON deltas. EOF without done is a failure, never replay."""
+        self._validate_local_endpoint()
+        messages = ([{"role": "system", "content": request.system_prompt}] if request.system_prompt else [])
+        payload = {"model": self.model, "messages": messages + request.messages, "stream": True,
+                   "think": False, "options": {"num_predict": request.max_tokens or self._config.max_tokens}}
+        async with httpx.AsyncClient(timeout=self._timeout_config(request), trust_env=False) as client:
+            async with client.stream("POST", f"{self._base_url}/api/chat", json=payload) as response:
+                response.raise_for_status()
+                async for line in response.aiter_lines():
+                    if not line.strip():
+                        continue
+                    chunk = json.loads(line)
+                    if not isinstance(chunk, dict) or "error" in chunk or type(chunk.get("done")) is not bool:
+                        raise ProviderError("Invalid local model stream")
+                    delta = chunk["message"]["content"]
+                    if not isinstance(delta, str):
+                        raise ProviderError("Invalid local model content")
+                    if delta:
+                        yield "delta", delta
+                    if chunk["done"]:
+                        usage = {k: chunk.get(v) for k, v in (("input_tokens", "prompt_eval_count"),
+                                                               ("output_tokens", "eval_count"))}
+                        yield "done", {k: v if type(v) is int and v >= 0 else None for k, v in usage.items()}
+                        return
+                raise ProviderError("Local model closed before completion")
 
     def health(self) -> bool:
         try:

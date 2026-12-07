@@ -10,6 +10,7 @@ from sqlalchemy.orm import Session
 from api.schemas.request import ChatRequest
 from api.schemas.response import ChatResponse
 from api.services.chat_service import ChatService
+from api.services.social_stream import NativeStreamResponse, configured_provider, social_choices, social_events
 from auth.dependencies import get_optional_user
 from config import LLM_TOTAL_DEADLINE
 from core.usage_events import ResourceType, UsageEvent
@@ -45,9 +46,10 @@ def _stream_chat_events(
     request: ChatRequest,
     current_user: Optional[User],
     db: Session,
+    fallback: bool = False,
 ):
     """Run the ordinary chat/grounding path, then stream its verified result."""
-    yield _sse_event("status", {"state": "processing"})
+    yield _sse_event("status", {"state": "processing", **({"mode": "verified_fallback"} if fallback else {})})
     try:
         response = chat_service.chat(
             question=request.question,
@@ -100,8 +102,14 @@ def chat(
         raise HTTPException(status_code=429, detail="Chat limit exceeded. Upgrade your plan.")
 
     if request.stream:
-        return StreamingResponse(
-            _stream_chat_events(request=request, current_user=current_user, db=db),
+        choices = social_choices(request)
+        provider = configured_provider(db, current_user) if choices and current_user is not None else None
+        events = (social_events(provider, request, choices, current_user.tenant_id, current_user.id, _sse_event)
+                  if provider is not None else _stream_chat_events(
+                      request=request, current_user=current_user, db=db, fallback=bool(choices)))
+        response_type = NativeStreamResponse if provider is not None else StreamingResponse
+        return response_type(
+            events,
             media_type="text/event-stream",
             headers={
                 "Cache-Control": "no-cache, no-transform",

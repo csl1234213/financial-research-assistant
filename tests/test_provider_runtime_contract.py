@@ -92,12 +92,12 @@ def test_openai_timeout_is_not_retried():
     assert "private" not in str(captured.value)
 
 
-def test_native_stream_and_cancellation_are_not_claimed():
+def test_native_stream_and_cancellation_match_adapter_contract():
     from llm.adapters.ollama_provider import OllamaProvider
     for adapter in (OllamaProvider, OpenAIProvider, DeepSeekProvider):
         capability = adapter(ProviderConfig(provider="fixture", model="model", api_key="fixture")).get_capability()
-        assert capability.supports_stream is False
-        assert capability.supports_cancellation is False
+        assert capability.supports_stream is (adapter is OllamaProvider)
+        assert capability.supports_cancellation is (adapter is OllamaProvider)
 
 
 @pytest.mark.parametrize("status", [429, 503, None])

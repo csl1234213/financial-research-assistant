@@ -1,5 +1,18 @@
 # 工程能力验证记录：首个可独立验收的 P0 切片
 
+## P0-02：安全社交回合的原生流
+
+基线 18087eb。调用链：Chat.tsx → sendStreamingChat(fetch + AbortSignal) → POST /api/v1/chat 的原有身份和配额检查 → social_choices → 租户与用户的默认 Ollama 配置 → OllamaProvider.stream_chat → 本地 /api/chat（stream=true，逐行读取 NDJSON）→ SSE status/delta/complete 或终止 error。一个完成回合记录一次 CHAT_REQUEST，usage 仅取上游计数；不记录推测的 token、费用或 TTFT。断流不重试，不把部分结果当完成。不支持的默认 provider 对社交请求返回 verified_fallback 状态，继续原有受保护路径。
+
+**范围限制**：原生通道目前只支持中英文问候和致谢，不是任意开放域普通聊天。输入要求完整匹配且没有公司参数；不携带历史、报表和工具数据。逐片验证模型输出是允许的社交回复前缀，才发送该片；不匹配则失败关闭，不改写为虚构的成功回复。其他问法仍是原有验证后分段。真实模型不一定遵守这个窄输出协议。页面切换会取消 fetch；没有新增停止按钮。
+
+验证命令：
+
+- `python -m pytest -q -s tests/integration/test_native_chat_transport.py tests/integration/test_chat_api.py tests/test_provider_runtime_contract.py tests/evaluation/test_llm_usage.py tests/integration/test_upload_api.py --disable-warnings`：73 passed。含旧财务 SSE、P0-01 上传、缺失用量、429、超时、部分输出后 EOF、不安全输出、客户端断连。隔离 fixture 代替身份、记账和本地模型，不是线上鉴权或真实模型运行。
+- 新测试直接消费 ASGI 2.4 send 帧，不缓冲完整响应；通过真实 loopback HTTP 访问模拟 Ollama。上游须等首个 delta 送达才能结束，且人为再等 50ms。正常样本 status / 首内容 / complete 分别为 16 / 219 / 281 ms。不是 tokenizer 首 token 或真实模型性能。取消场景验证上游 TCP 对端收到 EOF，且只有一次 POST；不等于证明真实推理服务立即停止 GPU 运算。
+- frontend 中执行 `npm ci --ignore-scripts --no-audit --no-fund` 后 `npm test`：74/74；`npm run build` 通过。未执行浏览器端到端、真实模型测试或生产压测。
+- 基线 GitHub evaluation-contract 两个失败：已处理 llm.usage 缺失计数错误，本地测试通过；local_ollama_quality_probe 的历史 canonical UTF-8 样本问题不在本次范围。未据此宣称远端 CI 全绿。
+
 基线为 GitHub main 的 c6e58d8da6602cb88d36016ae39ca7c6e9e2e265，不是本机带未提交修改的 REV3。历史候选的财务问答成绩不能作为本分支成绩。本文不是全仓认证或部署验收。
 
 ## 真实代码路径与证据边界
