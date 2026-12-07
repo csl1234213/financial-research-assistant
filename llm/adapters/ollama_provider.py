@@ -63,6 +63,8 @@ class OllamaProvider(BaseProvider):
         return httpx.Timeout(remaining, connect=connect, read=read)
 
     def chat(self, request: ChatRequest) -> ChatResponse:
+        from llm.context_budget import guard
+        guard(request, self.get_capability().max_context_tokens, request.max_tokens or self._config.max_tokens)
         self._validate_local_endpoint()
         messages = []
         if request.system_prompt:
@@ -131,10 +133,13 @@ class OllamaProvider(BaseProvider):
         )
 
     async def native_turn(self, request: ChatRequest, *, response_schema=None, tools=None) -> ChatResponse:
+        from llm.context_budget import guard
+        window = self.get_capability().max_context_tokens
+        guard(request, window, request.max_tokens or 512, tools=tools, schema=response_schema)
         self._validate_local_endpoint()
         messages = ([{"role": "system", "content": request.system_prompt}] if request.system_prompt else [])
         payload = {"model": self.model, "messages": messages + request.messages, "stream": False, "think": False,
-                   "options": {"num_predict": request.max_tokens or 512, "temperature": 0}}
+                   "options": {"num_predict": request.max_tokens or 512, "temperature": 0, "num_ctx": window}}
         if response_schema is not None:
             payload["format"] = response_schema
         if tools is not None:
@@ -167,10 +172,13 @@ class OllamaProvider(BaseProvider):
 
     async def stream_chat(self, request: ChatRequest):
         """Native NDJSON deltas. EOF without done is a failure, never replay."""
+        from llm.context_budget import guard
+        guard(request, self.get_capability().max_context_tokens, request.max_tokens or self._config.max_tokens)
         self._validate_local_endpoint()
         messages = ([{"role": "system", "content": request.system_prompt}] if request.system_prompt else [])
         payload = {"model": self.model, "messages": messages + request.messages, "stream": True,
-                   "think": False, "options": {"num_predict": request.max_tokens or self._config.max_tokens}}
+                   "think": False, "options": {"num_predict": request.max_tokens or self._config.max_tokens,
+                                               "num_ctx": self.get_capability().max_context_tokens}}
         async with httpx.AsyncClient(timeout=self._timeout_config(request), trust_env=False) as client:
             async with client.stream("POST", f"{self._base_url}/api/chat", json=payload) as response:
                 response.raise_for_status()

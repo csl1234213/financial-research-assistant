@@ -275,7 +275,7 @@ def _load_history(
     tenant_id: int,
     user_id: Optional[int],
     thread_id: str,
-    limit: int = 8,
+    limit: int = 64,
 ) -> list[Dict[str, Any]]:
     """Read a tenant- and user-scoped history for prompt construction."""
     db = SessionLocal()
@@ -285,14 +285,23 @@ def _load_history(
         if session is None:
             return []
         messages = repo.get_messages(session.id, limit=limit)
-        return [
+        from core.conversation_scope import scope_anchor
+        from llm.context_budget import recent_turns
+        rows = [
             {
                 "role": message.role,
                 "content": message.content,
-                "metadata": message.metadata_dict,
+                "message_id": message.id,
             }
             for message in messages
         ]
+        kept = recent_turns(rows)
+        if len(kept) < len(rows) and rows and rows[-1]["role"] == "assistant":
+            prefix = rows[:len(rows)-len(kept)]
+            anchor = scope_anchor(prefix)
+            if anchor:
+                return [anchor, *kept]
+        return kept
     except Exception as exc:
         logger.warning("Unable to load agent session history: %s", exc)
         return []
@@ -354,6 +363,7 @@ def _cache_key(
     return json.dumps(
         {
             "question": question,
+            "context_policy": "whole-turn-v1",
             "company": company,
             "answer_language": answer_language,
             "history": history,
@@ -377,7 +387,9 @@ def _try_cache(
         request_key,
         user_id=user_id or 0,
     )
-    if cached:
+    # There is no corpus revision in this cache namespace. A previously
+    # cited/retrieved answer must never stand in for a fresh evidence check.
+    if cached and not cached.get("citations") and (cached.get("workflow") or {}).get("type") == "direct_chat":
         logger.info("Cache hit for tenant=%s thread=%s", tenant_id, thread_id)
         return cached
     return None
@@ -390,6 +402,8 @@ def _save_to_cache(
     request_key: str,
     result: Dict[str, Any],
 ):
+    if result.get("citations") or (result.get("workflow") or {}).get("type") != "direct_chat":
+        return
     try:
         session_cache.save_session(
             thread_id,

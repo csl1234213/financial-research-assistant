@@ -177,6 +177,8 @@ class DeepSeekProvider(BaseProvider):
         raise value
 
     def chat(self, request: ChatRequest) -> ChatResponse:
+        from llm.context_budget import guard
+        guard(request, self.get_capability().max_context_tokens, request.max_tokens or self._max_tokens)
         if request.thinking_enabled is not None and type(request.thinking_enabled) is not bool:
             raise ProviderError("Invalid thinking mode")
         client = self._get_client()

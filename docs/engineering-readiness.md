@@ -1,5 +1,31 @@
 # 工程能力验证记录：首个可独立验收的 P0 切片
 
+## P0-05：同线程的年度单指标追问与输入预算
+
+实际链路：POST /api/v1/chat → ChatService → agent_runtime.runtime._load_history → AgentRepository 按 tenant/user/thread 读取 → recent_turns → LangGraph execute → core_engine.run_rag → resolve_reference → 原 AgentRuntime / 持久 Fact 查询、证据校验、答案与引用。native-fact 仍是独立的自包含入口，不借历史补全工具权限。没有启用新模型。
+
+**HTTP 对照（固定顺序，不是开放域准确率）**：测试用原 PDF fixture 生成财务行，经迁移后的独立 SQLite 入库；使用实际会话存储和 ASGI 主 Chat，替换鉴权、配额及计费依赖。在基线 706e804 的 git archive 中执行同一测试：2025 总资产通过，第二轮未得到结构化执行结果，断言失败后第三轮未执行。候选版：
+
+| 实际提问 | 重新读取的证据 | 一次本地 HTTP 耗时 |
+|---|---|---|
+| 贵州茅台2025年总资产是多少？ | FY2025 total_assets | 105.1ms |
+| 那上一年呢？ | FY2024 total_assets | 61.2ms |
+| 净利润呢？ | FY2024 net_income | 59.1ms |
+
+三轮各一次 Fact lookup、零模型调用；逐题核对当前数据库呈现、指标、财年、PDF 页码及文档 SHA。新线程仅发第二题得到 CLARIFICATION，零引用，不额外查 Fact。没有真实 Token 或成本节省率。单次延迟不是 P95，也不证明吞吐提升。公司切换、冲突、英文短追问用规则测试另验。只处理可证明的年度简短省略，复杂比较/季度问法保留既有路径。
+
+**上下文管理**：最多读取 64 条消息，不等于 64 轮；最多约 4096 个 UTF-8 序列化字节的完整近期轮次，不在金额、引用或工具交换中间截断。从窗口之外但仍在读取范围内的原用户消息派生公司、年度、指标、口径摘要（v1，末条来源消息 ID）。没有来源或遇到话题边界就丢弃，不从助手答案取数。不永久保存摘要、偏好或旧财务事实。固定五轮混合文本（每轮用户 FY2025 total assets?，助手重复 100 次“历史说明 USD 100.00 ”）：原末 8 条序列化 9933 字节；新窗口 2 条 2484 字节。
+
+**预算边界**：六个现有 Provider 的 chat 发送前统一检查；Ollama native_turn 另计 tools/format，stream_chat 同样检查。把 system、完整消息（含证据、工具结果）、结构定义的 UTF-8 JSON 字节数作为保守估算，另留请求输出上限和 max(128, 窗口的10%) 模板余量；这不是 tokenizer，没有经实模校准的误差区间。模型实际模板、上下文配置不同仍可能拒绝。必要内容过大则终止，不裁切数字或降低证据门槛。现有财务证据选择与这个最终请求检查分开。
+
+**缓存/记忆**：会话表是可重读的原消息；Checkpoint 是执行状态，不是事实来源。缓存键增加上下文策略版本，保留身份、线程、语言和设置版本。没有统一财报数据版本，故有引用或非 direct_chat 的结果不使用答案缓存。删除接口原有 checkpoint → cache → session 检查保留。LongTermMemory.store/retrieve 仍是 skeleton；未新增语义跨会话记忆。SQLite 的 InMemorySaver 不支持跨进程。真实 PG saver 双进程恢复、生产 Redis、真实模型本轮均未验收。
+
+**复现**：`python -m pytest -sq tests/integration/test_multi_turn_fact_chat.py tests/test_conversation_budget.py`。阶段定向回归（同上两文件加 tests/test_context_budget.py、tests/agent/test_production_memory.py、tests/integration/test_agent_session_api.py、tests/security/test_agent_session_security.py、tests/test_prompt_builder.py、P0-01 上传、P0-02/03/04 流式及工具、AgentRuntime/LangGraph、Chat API、runtime LLM settings）196 passed，1 warning。仅本地回归，不代替 CI 全量结果。
+
+**CI 分类**：706e804 的两行 E501 属本分支，6fb38c2 独立纯格式提交。77197be 的 coverage 日志为 3334 passed、20 failed、100 errors、24 skipped，88% 不代表通过。100 个 setup error 全部明确要求独立真实 PG（96+3+1）。20 个失败中，16 个分布在六个 Provider 相关测试文件，另 1 个是路由 timeout 期望冲突；实际日志显示 ProviderRegistry 清空后测试 bootstrap 少了 Ollama，10a41d6 修复，保留原断言。注册状态顺序回归 29 passed，其余相关套件 48 passed；末轮提示词和多轮回归 47 passed。另有 local timeout 期望 120 与“不得将 60/45 自动增至 120”的既有契约冲突，未擅改任一契约。版本测试缺 deploy/.env.dev（并要求 .env.prod）、SQLite 验收缺外部合格 PDF、AST 验收缺历史 commit ac968d5；未复制真实 .env、伪造 PDF/Git 历史或放宽阈值。未宣称全量 coverage 已恢复。
+
+**面试说明**：会话帮助决定“查哪家公司、哪一年、哪一项”，不决定“答案是多少”。及时清除过期的指代比延长窗口更重要。输入预算用于避免超限；账单和优化成效只能用实际返回的 usage 和可比样本证明。
+
 ## P0-04：同一张图，两条发布路径
 
 普通 Chat 继续经 runtime.run_agent、factory 和原 checkpointer 进入同步图。START 根据**服务端 Runtime Context**选边：无 native_runtime 时仍为 plan → execute（core_engine.run_rag）→ finalize。没有根据模型输出或请求中的模式字符串自动切到工具路径。Selected 与 verified SSE 未改。
