@@ -73,6 +73,7 @@ def _ensure_providers_registered():
     from llm.adapters.doubao_provider import DoubaoProvider
     from llm.adapters.gemini_provider import GeminiProvider
     from llm.adapters.openai_provider import OpenAIProvider
+    from llm.adapters.ollama_provider import OllamaProvider
     from llm.providers.provider_registry import ProviderRegistry
 
     if not ProviderRegistry.has_provider("deepseek"):
@@ -85,6 +86,8 @@ def _ensure_providers_registered():
         ProviderRegistry.register("anthropic", ClaudeProvider)
     if not ProviderRegistry.has_provider("doubao"):
         ProviderRegistry.register("doubao", DoubaoProvider)
+    if not ProviderRegistry.has_provider("ollama"):
+        ProviderRegistry.register("ollama", OllamaProvider)
 
 
 @pytest.fixture(autouse=True)
