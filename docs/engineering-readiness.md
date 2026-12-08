@@ -1,5 +1,7 @@
 # 工程能力验证记录：首个可独立验收的 P0 切片
 
+P0-09：[Docker 隔离验收与故障排查](docker-acceptance.md)，含 P0-01–09 的证据等级及未验收边界。
+
 P0-08：[隔离数据库与消息队列验收](database-queue-reliability.md)。本机 Docker 未就绪；CI 专用服务和回归入口已接入，真实通过须以执行收据为准。
 
 P0-07：[可靠性实际调用链、故障对照与边界](reliability-failure-analysis.md)；[隔离故障演练收据](reliability-drill-results.json)。
