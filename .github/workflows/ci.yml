@@ -95,9 +95,6 @@ jobs:
         options: >-
           --health-cmd "redis-cli ping"
           --health-interval 2s --health-timeout 3s --health-retries 20
-    env:
-      P23_ISOLATED_POSTGRES_URL: postgresql+psycopg://fra_ci:fra_ci_fixture@127.0.0.1:${{ job.services.postgres.ports[5432] }}/p23_upload_test
-      FRA_P008_REDIS_URL: redis://127.0.0.1:${{ job.services.redis.ports[6379] }}/15
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
@@ -110,6 +107,9 @@ jobs:
       - name: Install dependencies
         run: pip install -r requirements/dev.txt
       - name: PostgreSQL and Redis acceptance receipts
+        env:
+          P23_ISOLATED_POSTGRES_URL: postgresql+psycopg://fra_ci:fra_ci_fixture@127.0.0.1:${{ job.services.postgres.ports[5432] }}/p23_upload_test
+          FRA_P008_REDIS_URL: redis://127.0.0.1:${{ job.services.redis.ports[6379] }}/15
         run: python -m pytest -q tests/infrastructure/real_services.py --junitxml=p008-services.xml
       - uses: actions/upload-artifact@v4
         if: ${{ !cancelled() }}
@@ -118,6 +118,8 @@ jobs:
           path: p008-services.xml
       - name: Coverage
         if: ${{ !cancelled() }}
+        env:
+          P23_ISOLATED_POSTGRES_URL: postgresql+psycopg://fra_ci:fra_ci_fixture@127.0.0.1:${{ job.services.postgres.ports[5432] }}/p23_upload_test
         run: >-
           pytest tests/ -m "not e2e and not perf"
           --ignore=tests/e2e
