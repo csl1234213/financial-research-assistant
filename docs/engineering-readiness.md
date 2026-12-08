@@ -6,6 +6,10 @@ P0-09B：隔离 Compose 基础设施 PASS（两次远端收据）；产品 E2E P
 真实模型 BLOCKED、实际 Worker 终止和产品会话重启 NOT_EXECUTED。
 全量 CI 仍有独立发布阻断，不进入 P1。
 
+P0-09C：[远端实测与模型资源](docker-acceptance.md#p0-09c-receipts-and-blockers)。
+基础设施 PASS；指定两轮产品探针 FAILED（注册初始化），修复复测待收据。
+正式重放、发布门槛、真实模型和产品恢复不得从基础设施 PASS 推导。
+
 P0-08：[隔离数据库与消息队列验收](database-queue-reliability.md)。本机 Docker 未就绪；CI 专用服务和回归入口已接入，真实通过须以执行收据为准。
 
 P0-07：[可靠性实际调用链、故障对照与边界](reliability-failure-analysis.md)；[隔离故障演练收据](reliability-drill-results.json)。

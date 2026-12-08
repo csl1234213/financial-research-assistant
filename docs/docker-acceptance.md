@@ -1,5 +1,51 @@
 # Docker acceptance (P0-09)
 
+## P0-09C receipts and blockers
+
+Runs [48081133062](https://github.com/csl1234213/financial-research-assistant/actions/runs/48081133062)
+and [48081195151](https://github.com/csl1234213/financial-research-assistant/actions/runs/48081195151):
+downloaded Compose artifacts show a successful infrastructure receipt in both
+runs (Nginx health OK, Alembic 20261002_10, PostgreSQL/Redis/Chroma read/write).
+The product probe FAILED: both upload receipts were empty. Backend log:
+`POST /api/v1/auth/register` 500, `Default tenant not found. Run init_db() first.`
+The disposable stack now runs seed_defaults after migrations, not create_all.
+Registration uses the default tenant; the probe provisions a distinct synthetic
+peer tenant before checking cross-tenant access. It reports task success separately
+from claim and makes no document READY or verified-answer claim without evidence.
+The normal /upload probe takes PROCESS_DOCUMENT. The formal tus path takes
+FORMAL_READY_DOCUMENT and is the candidate for the five-stage READY demo; the
+two paths are not a combined E2E receipt.
+
+Formal replay retest adds rejected task type, wrong tenant and missing upload
+binding cases and checks Redis pending count before/after ACK. Local collection
+and lint passed; isolated PG/Redis execution requires the remote result.
+Real Worker process termination around persistence and ACK, Chroma restart,
+and product-authenticated session restart/delete: NOT_EXECUTED. Previous
+P0-08 boundary replay is not a process-kill receipt.
+
+### Model resources
+
+- Embedding: configured intfloat/multilingual-e5-small at
+  614241f622f53c4eeff9890bdc4f31cfecc418b3. That local snapshot path exists,
+  with a 470,641,600-byte safetensors file and tokenizer/configuration assets.
+  File presence is not a load or index-compatibility check. Mount an approved
+  verified snapshot into the isolated runtime, retain identical encoder revision
+  and normalization, and verify dimensionality (expected 384) before reuse.
+- Ollama: loopback 11434 unavailable, so no installed server/model version
+  could be verified. Need an approved local text model whose exact tag and digest
+  are proven to support streaming, schema and tools (for example a suitable
+  Qwen3 tag, subject to verification). Exact download size, license and minimum
+  runtime memory for that tag are UNKNOWN; record the manifest and license before
+  acquisition. CPU can be used if latency fits the configured deadline; GPU is
+  not assumed. No model was downloaded or sent to the CI runner.
+- Local Docker engine remains unavailable. Real model tests BLOCKED; approved
+  offline assets must be accessible to an isolated running stack, not merely
+  present in a host cache.
+
+The shared non-shallow repository still lacks sealed ac968d5…; bounded bundle
+discovery did not find a source. A trusted Git object/bundle is required; retain
+the original AST check and 85% threshold.
+
 ## P0-09B run receipts
 
 [48063114888](https://github.com/csl1234213/financial-research-assistant/actions/runs/48063114888)
