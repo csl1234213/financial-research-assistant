@@ -15,3 +15,5 @@ Run `python -m pytest -q tests/infrastructure/real_services.py --junitxml=p008-s
 | Checkpoint | Two separate interpreters use PostgresSaver to write and read an isolated thread, then test deletion. Does not claim cross-process product session recovery. |
 
 Outstanding: actual worker termination before ACK, normal handler business idempotency, Redis outage/restart, product checkpoint recovery, and full coverage conclusion. The prior coverage failure is separate from threshold compliance; known issues include external qualified PDF, absent environment templates, historical Git object and timeout contract. Do not create dummy evidence or change thresholds to make the job green.
+
+Verified receipt: [run 48057996916](https://github.com/csl1234213/financial-research-assistant/actions/runs/48057996916), head 74fdf42ce0b7e725ed8458eb0f8a94721e4f2d78. Container initialization succeeded and the downloaded `p008-real-services` JUnit artifact records 4 tests, 0 failures, 0 errors and 0 skipped. All four probes in the table ran against service containers. Coverage was still in progress at verification.
