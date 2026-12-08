@@ -50,3 +50,13 @@ def test_budget_keeps_required_evidence_whole_or_refuses():
         with pytest.raises(ValueError, match="BUDGET_EXCEEDED"):
             guard(request, 1024, 128, **kwargs)
     assert request.messages[0]["content"] == "FY2025 USD 123.45 [1]"
+
+
+def test_parent_scope_switch_and_long_chinese_input():
+    history = [{"role": "user", "content": "贵州茅台 FY2025 合并 总资产"}]
+    assert resolve_reference("母公司总资产呢？", history) == ("贵州茅台 FY2025 母公司 总资产", False)
+    question = "贵州茅台年度财务报告" * 3000
+    req = ChatRequest([{"role": "user", "content": question}])
+    with pytest.raises(ValueError, match="MODEL_CONTEXT_BUDGET_EXCEEDED"):
+        guard(req, 8192, 512)
+    assert req.messages[0]["content"] == question

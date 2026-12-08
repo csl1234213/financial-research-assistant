@@ -1,0 +1,30 @@
+{
+  "id": "synthetic-financial-ranking-v1",
+  "seed": 733,
+  "top_k": 1,
+  "candidate_k": 8,
+  "cases": [
+    {
+      "id": "duplicate-fusion",
+      "question": "Apple FY2025 revenue",
+      "relevant": ["target"],
+      "rows": [
+        ["target", "annual", 7, "Apple", "2025", "Apple FY2025 revenue was USD 400 million."],
+        ["old-a", "prior", 7, "Apple", "2024", "Apple FY2024 revenue was USD 300 million."],
+        ["old-b", "prior", 7, "Apple", "2024", "Apple FY2024 revenue was USD 300 million."],
+        ["old-c", "prior", 7, "Apple", "2024", "Apple FY2024 revenue was USD 300 million."],
+        ["private", "private", 8, "Apple", "2025", "Apple FY2025 revenue"]
+      ]
+    },
+    {
+      "id": "split-row",
+      "question": "Tesla FY2025 operating cash flow",
+      "relevant": ["header", "cell"],
+      "rows": [
+        ["header", "annual", 7, "Tesla", "2025", "Tesla FY2025 operating cash flow (USD millions)"],
+        ["cell", "annual", 7, "Tesla", "2025", "90"],
+        ["wrong", "prior", 7, "Tesla", "2024", "Tesla FY2024 operating cash flow was USD 80 million."]
+      ]
+    }
+  ]
+}

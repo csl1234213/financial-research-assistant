@@ -1,5 +1,9 @@
 # 工程能力验证记录：首个可独立验收的 P0 切片
 
+## P0-06：检索消融与 RRF 重复票修复
+
+见 [复现、指标定义与适用范围](rag-failure-analysis.md) 及 [逐阶段原始结果](rag-ablation-results.json)。实践覆盖向量、BM25、RRF、元数据过滤与规则覆盖排序；不把结构化 Fact 命中计入 RAG 召回。合成样本证实并修复同通道重复投票，未声称真实模型答案质量提升。
+
 ## P0-05：同线程的年度单指标追问与输入预算
 
 实际链路：POST /api/v1/chat → ChatService → agent_runtime.runtime._load_history → AgentRepository 按 tenant/user/thread 读取 → recent_turns → LangGraph execute → core_engine.run_rag → resolve_reference → 原 AgentRuntime / 持久 Fact 查询、证据校验、答案与引用。native-fact 仍是独立的自包含入口，不借历史补全工具权限。没有启用新模型。

@@ -2260,6 +2260,16 @@ class HybridRetriever:
         vector_ranks: dict[tuple[str, str], int] = {}
         lexical_ranks: dict[tuple[str, str], int] = {}
 
+        # One vote per evidence identity per channel. Overlapping chunks of
+        # the same document must not manufacture extra ranking agreement.
+        def unique_channel(results: list[SearchResult]) -> list[SearchResult]:
+            unique: dict[tuple[str, str], SearchResult] = {}
+            for result in results:
+                unique.setdefault(self._result_key(result), result)
+            return list(unique.values())
+
+        vector_results = unique_channel(vector_results)
+        lexical_results = unique_channel(lexical_results)
         for rank, result in enumerate(vector_results, start=1):
             key = self._result_key(result)
             records.setdefault(key, result)
