@@ -16,10 +16,12 @@ from .http_tool import HttpTool
 from .python_tool import PythonTool
 from .retrieval_tool import RetrievalTool
 from .sql_tool import SQLTool
+from .verified_fact import VerifiedFactTool
 
 _BUILTIN_TOOLS = {
     "retrieval": RetrievalTool,
     "financial_metrics": FinancialMetricsTool,
+    "verified_fact": VerifiedFactTool,
     "python": PythonTool,
     "sql": SQLTool,
     "http": HttpTool,

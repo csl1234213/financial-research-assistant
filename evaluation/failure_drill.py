@@ -35,11 +35,13 @@ def provider_case(status):
     provider = DeepSeekProvider(
         ProviderConfig(provider="deepseek", model="deepseek-v4-flash", api_key="injection-only")
     )
-    def client_factory(**kwargs):
-        return OpenAI(**kwargs, http_client=httpx.Client(transport=httpx.MockTransport(transport)))
-
+    # Inject an already constructed, transport-confined SDK client. Do not
+    # change the process-wide live-provider guard to run an offline drill.
+    client = OpenAI(api_key="injection-only", max_retries=0,
+                    http_client=httpx.Client(transport=httpx.MockTransport(transport)))
+    provider._client = client
     with (
-        patch("llm.adapters.deepseek_provider.OpenAI", side_effect=client_factory),
+        client,
         patch("time.sleep", side_effect=lambda seconds: sleeps.append(seconds)),
     ):
         try:
@@ -48,7 +50,7 @@ def provider_case(status):
             result = {
                 "injected": status,
                 "http_attempts": len(attempts),
-                "retry_count": len(attempts) - 1,
+                "retry_count": max(0, len(attempts) - 1),
                 "backoff_seconds": sleeps,
                 "final_error_class": type(exc).__name__,
                 "retry_after_respected": all(s >= 0.01 for s in sleeps) if status == 429 else None,
@@ -57,7 +59,8 @@ def provider_case(status):
             }
         else:
             raise AssertionError("Fault was incorrectly represented as success")
-    provider._client.close()
+    if not attempts:
+        raise AssertionError("Fault did not reach the isolated SDK transport")
     return result
 
 

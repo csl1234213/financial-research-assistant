@@ -1,0 +1,380 @@
+{
+  "fra-p006-ablation-before": {
+    "dataset": "synthetic-financial-ranking-v1",
+    "sha256": "4f3cbea6bc986370c4cbb7119a0326e23b30b42ef33ca6cf3d400d2d290935d6",
+    "seed": 733,
+    "k": 1,
+    "candidate_k": 8,
+    "results": [
+      {
+        "case": "duplicate-fusion",
+        "relevant": [
+          "target"
+        ],
+        "strategies": {
+          "A": {
+            "candidates": [
+              "target",
+              "old-a",
+              "old-b",
+              "old-c"
+            ],
+            "final": [
+              "target"
+            ],
+            "recall": 1.0,
+            "precision": 1.0,
+            "mrr": 1.0,
+            "wrong_period": 0,
+            "unauthorized": 0,
+            "p50_ms": 0.31490000037592836,
+            "p95_ms": 0.3800999984377995
+          },
+          "B": {
+            "candidates": [
+              "target",
+              "old-a",
+              "old-b",
+              "old-c"
+            ],
+            "final": [
+              "target"
+            ],
+            "recall": 1.0,
+            "precision": 1.0,
+            "mrr": 1.0,
+            "wrong_period": 0,
+            "unauthorized": 0,
+            "p50_ms": 0.09055000009539071,
+            "p95_ms": 0.14480000027106144
+          },
+          "C": {
+            "candidates": [
+              "old-a",
+              "target"
+            ],
+            "final": [
+              "old-a"
+            ],
+            "recall": 0.0,
+            "precision": 0.0,
+            "mrr": 0,
+            "wrong_period": 1,
+            "unauthorized": 0,
+            "p50_ms": 0.44239999988349155,
+            "p95_ms": 0.5297999996400904
+          },
+          "D": {
+            "candidates": [
+              "target"
+            ],
+            "final": [
+              "target"
+            ],
+            "recall": 1.0,
+            "precision": 1.0,
+            "mrr": 1.0,
+            "wrong_period": 0,
+            "unauthorized": 0,
+            "p50_ms": 0.4453000001376495,
+            "p95_ms": 0.5326999962562695
+          },
+          "E": {
+            "candidates": [
+              "target"
+            ],
+            "final": [
+              "target"
+            ],
+            "recall": 1.0,
+            "precision": 1.0,
+            "mrr": 1.0,
+            "wrong_period": 0,
+            "unauthorized": 0,
+            "p50_ms": 0.7467999985237839,
+            "p95_ms": 1.7392000008840114
+          }
+        }
+      },
+      {
+        "case": "split-row",
+        "relevant": [
+          "cell",
+          "header"
+        ],
+        "strategies": {
+          "A": {
+            "candidates": [
+              "header",
+              "wrong",
+              "cell"
+            ],
+            "final": [
+              "header"
+            ],
+            "recall": 0.5,
+            "precision": 1.0,
+            "mrr": 1.0,
+            "wrong_period": 0,
+            "unauthorized": 0,
+            "p50_ms": 0.22375000116880983,
+            "p95_ms": 0.27459999910206534
+          },
+          "B": {
+            "candidates": [
+              "header",
+              "wrong"
+            ],
+            "final": [
+              "header"
+            ],
+            "recall": 0.5,
+            "precision": 1.0,
+            "mrr": 1.0,
+            "wrong_period": 0,
+            "unauthorized": 0,
+            "p50_ms": 0.08564999916416127,
+            "p95_ms": 0.1559999982418958
+          },
+          "C": {
+            "candidates": [
+              "header",
+              "wrong",
+              "cell"
+            ],
+            "final": [
+              "header"
+            ],
+            "recall": 0.5,
+            "precision": 1.0,
+            "mrr": 1.0,
+            "wrong_period": 0,
+            "unauthorized": 0,
+            "p50_ms": 0.35215000207244884,
+            "p95_ms": 0.4625000001396984
+          },
+          "D": {
+            "candidates": [
+              "header",
+              "cell"
+            ],
+            "final": [
+              "header"
+            ],
+            "recall": 0.5,
+            "precision": 1.0,
+            "mrr": 1.0,
+            "wrong_period": 0,
+            "unauthorized": 0,
+            "p50_ms": 0.3557500040187733,
+            "p95_ms": 0.4667000030167401
+          },
+          "E": {
+            "candidates": [
+              "header"
+            ],
+            "final": [
+              "header"
+            ],
+            "recall": 0.5,
+            "precision": 1.0,
+            "mrr": 1.0,
+            "wrong_period": 0,
+            "unauthorized": 0,
+            "p50_ms": 0.7165499991970137,
+            "p95_ms": 0.9422999974049162
+          }
+        }
+      }
+    ]
+  },
+  "fra-p006-ablation-after": {
+    "dataset": "synthetic-financial-ranking-v1",
+    "sha256": "4f3cbea6bc986370c4cbb7119a0326e23b30b42ef33ca6cf3d400d2d290935d6",
+    "seed": 733,
+    "k": 1,
+    "candidate_k": 8,
+    "results": [
+      {
+        "case": "duplicate-fusion",
+        "relevant": [
+          "target"
+        ],
+        "strategies": {
+          "A": {
+            "candidates": [
+              "target",
+              "old-a",
+              "old-b",
+              "old-c"
+            ],
+            "final": [
+              "target"
+            ],
+            "recall": 1.0,
+            "precision": 1.0,
+            "mrr": 1.0,
+            "wrong_period": 0,
+            "unauthorized": 0,
+            "p50_ms": 0.28359999851090834,
+            "p95_ms": 0.3680000008898787
+          },
+          "B": {
+            "candidates": [
+              "target",
+              "old-a",
+              "old-b",
+              "old-c"
+            ],
+            "final": [
+              "target"
+            ],
+            "recall": 1.0,
+            "precision": 1.0,
+            "mrr": 1.0,
+            "wrong_period": 0,
+            "unauthorized": 0,
+            "p50_ms": 0.0853000001370674,
+            "p95_ms": 0.13720000060857274
+          },
+          "C": {
+            "candidates": [
+              "target",
+              "old-a"
+            ],
+            "final": [
+              "target"
+            ],
+            "recall": 1.0,
+            "precision": 1.0,
+            "mrr": 1.0,
+            "wrong_period": 0,
+            "unauthorized": 0,
+            "p50_ms": 0.41450000026088674,
+            "p95_ms": 0.5559000019275118
+          },
+          "D": {
+            "candidates": [
+              "target"
+            ],
+            "final": [
+              "target"
+            ],
+            "recall": 1.0,
+            "precision": 1.0,
+            "mrr": 1.0,
+            "wrong_period": 0,
+            "unauthorized": 0,
+            "p50_ms": 0.4175000030954834,
+            "p95_ms": 0.5609000036201905
+          },
+          "E": {
+            "candidates": [
+              "target"
+            ],
+            "final": [
+              "target"
+            ],
+            "recall": 1.0,
+            "precision": 1.0,
+            "mrr": 1.0,
+            "wrong_period": 0,
+            "unauthorized": 0,
+            "p50_ms": 0.736300002245116,
+            "p95_ms": 1.0329999968234915
+          }
+        }
+      },
+      {
+        "case": "split-row",
+        "relevant": [
+          "cell",
+          "header"
+        ],
+        "strategies": {
+          "A": {
+            "candidates": [
+              "header",
+              "wrong",
+              "cell"
+            ],
+            "final": [
+              "header"
+            ],
+            "recall": 0.5,
+            "precision": 1.0,
+            "mrr": 1.0,
+            "wrong_period": 0,
+            "unauthorized": 0,
+            "p50_ms": 0.2235000010841759,
+            "p95_ms": 0.3462000022409484
+          },
+          "B": {
+            "candidates": [
+              "header",
+              "wrong"
+            ],
+            "final": [
+              "header"
+            ],
+            "recall": 0.5,
+            "precision": 1.0,
+            "mrr": 1.0,
+            "wrong_period": 0,
+            "unauthorized": 0,
+            "p50_ms": 0.0808000004326459,
+            "p95_ms": 0.11180000001331791
+          },
+          "C": {
+            "candidates": [
+              "header",
+              "wrong",
+              "cell"
+            ],
+            "final": [
+              "header"
+            ],
+            "recall": 0.5,
+            "precision": 1.0,
+            "mrr": 1.0,
+            "wrong_period": 0,
+            "unauthorized": 0,
+            "p50_ms": 0.343550000252435,
+            "p95_ms": 0.46260000817710534
+          },
+          "D": {
+            "candidates": [
+              "header",
+              "cell"
+            ],
+            "final": [
+              "header"
+            ],
+            "recall": 0.5,
+            "precision": 1.0,
+            "mrr": 1.0,
+            "wrong_period": 0,
+            "unauthorized": 0,
+            "p50_ms": 0.3469000002951361,
+            "p95_ms": 0.46570000995416194
+          },
+          "E": {
+            "candidates": [
+              "header"
+            ],
+            "final": [
+              "header"
+            ],
+            "recall": 0.5,
+            "precision": 1.0,
+            "mrr": 1.0,
+            "wrong_period": 0,
+            "unauthorized": 0,
+            "p50_ms": 0.6739499967807205,
+            "p95_ms": 1.0521999938646331
+          }
+        }
+      }
+    ]
+  }
+}

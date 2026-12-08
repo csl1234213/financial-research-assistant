@@ -20,6 +20,7 @@ async function sendStreamingChat(
   request: ReturnType<typeof createChatRequest> | ReturnType<typeof createGroundedChatRequest>,
   onDelta: StreamCallback,
   endpoint = chatEndpoint,
+  signal?: AbortSignal,
 ): Promise<ChatResponse> {
   let response: Response;
   try {
@@ -31,6 +32,7 @@ async function sendStreamingChat(
         ...getAuthorizationHeaders(),
       },
       body: JSON.stringify(request),
+      signal,
     });
   } catch (error: unknown) {
     throw new ApiClientError(
@@ -111,13 +113,18 @@ async function sendStreamingChat(
     if (field === 'data') dataLines.push(value);
   };
 
-  while (true) {
-    const { done, value } = await reader.read();
-    buffer += decoder.decode(value, { stream: !done });
-    const lines = buffer.split(/\r?\n/);
-    buffer = lines.pop() ?? '';
-    for (const line of lines) consumeLine(line);
-    if (done) break;
+  try {
+    while (true) {
+      const { done, value } = await reader.read();
+      buffer += decoder.decode(value, { stream: !done });
+      const lines = buffer.split(/\r?\n/);
+      buffer = lines.pop() ?? '';
+      for (const line of lines) consumeLine(line);
+      if (done) break;
+    }
+  } finally {
+    await reader.cancel().catch(() => undefined);
+    reader.releaseLock();
   }
   if (buffer) consumeLine(buffer);
   dispatchEvent();
@@ -134,6 +141,7 @@ export async function sendChatMessage(
   threadId?: string,
   answerLanguage?: Language,
   onDelta?: StreamCallback,
+  signal?: AbortSignal,
 ): Promise<ChatResponse> {
   const request = createChatRequest(
     question,
@@ -142,7 +150,7 @@ export async function sendChatMessage(
     answerLanguage,
     Boolean(onDelta),
   );
-  if (onDelta) return sendStreamingChat(request, onDelta);
+  if (onDelta) return sendStreamingChat(request, onDelta, chatEndpoint, signal);
 
   const payload = await postJson(
     chatEndpoint,

@@ -566,6 +566,18 @@ def run_rag(
     answer_language: str | None = None,
     deadline: float | None = None,
 ) -> RAGResult:
+    from core.conversation_scope import resolve_reference
+    if conversation_history is not None:
+        resolved, clarify = resolve_reference(question, conversation_history)
+        if clarify:
+            text = ("Please specify one company, fiscal year, reporting scope and metric."
+                    if answer_language == "en" else "请明确一家公司、财年、报表口径和指标。")
+            return RAGResult(text, [], "", "clarification", {"intent":"CLARIFICATION"}, [], None,
+                             None, None, {"strategy":"clarification"}, None)
+        if resolved != question:
+            question = resolved
+            # Context resolved from user requests, not past answers. Fetch fresh evidence.
+            conversation_history = []
     research_mode = detect_research_mode(question)
     result = _get_request_runtime(llm_settings).run(
         question,

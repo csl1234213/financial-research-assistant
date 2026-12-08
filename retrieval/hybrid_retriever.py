@@ -2255,11 +2255,21 @@ class HybridRetriever:
             if lexical_weight is None
             else lexical_weight
         )
-        records: dict[tuple[str, str], SearchResult] = {}
-        fused_scores: dict[tuple[str, str], float] = {}
-        vector_ranks: dict[tuple[str, str], int] = {}
-        lexical_ranks: dict[tuple[str, str], int] = {}
+        records: dict[tuple[str, ...], SearchResult] = {}
+        fused_scores: dict[tuple[str, ...], float] = {}
+        vector_ranks: dict[tuple[str, ...], int] = {}
+        lexical_ranks: dict[tuple[str, ...], int] = {}
 
+        # One vote per evidence identity per channel. Overlapping chunks of
+        # the same document must not manufacture extra ranking agreement.
+        def unique_channel(results: list[SearchResult]) -> list[SearchResult]:
+            unique: dict[tuple[str, ...], SearchResult] = {}
+            for result in results:
+                unique.setdefault(self._result_key(result), result)
+            return list(unique.values())
+
+        vector_results = unique_channel(vector_results)
+        lexical_results = unique_channel(lexical_results)
         for rank, result in enumerate(vector_results, start=1):
             key = self._result_key(result)
             records.setdefault(key, result)
@@ -2326,7 +2336,7 @@ class HybridRetriever:
         return fused
 
     @staticmethod
-    def _result_key(result: SearchResult) -> tuple[str, str]:
+    def _result_key(result: SearchResult) -> tuple[str, ...]:
         normalized_content = re.sub(
             r"\s+",
             " ",
@@ -2335,6 +2345,11 @@ class HybridRetriever:
         return (
             result.document_id,
             normalized_content or result.chunk_id,
+            *(str(result.metadata.get(field, "")) for field in (
+                "tenant_id", "document_version", "content_sha256", "source", "source_locator",
+                "page", "page_label", "year", "period", "period_start", "period_end",
+                "currency", "unit", "scale", "scope",
+            )),
         )
 
     @staticmethod

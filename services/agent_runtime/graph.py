@@ -18,6 +18,7 @@ from langgraph.runtime import Runtime
 
 
 class AgentGraphState(TypedDict, total=False):
+    native: dict[str, Any]
     question: str
     company: str | None
     thread_id: str
@@ -47,6 +48,7 @@ class AgentGraphState(TypedDict, total=False):
 
 
 class AgentGraphContext(TypedDict, total=False):
+    native_runtime: Any
     trace: Any
     llm_settings: Any
     deadline: float | None
@@ -235,11 +237,19 @@ def _build_graph() -> StateGraph:
     graph.add_node("plan", _plan_node)
     graph.add_node("execute", _execute_node)
     graph.add_node("finalize", _finalize_node)
-    graph.add_edge(START, "plan")
+    from services.agent_runtime.native_nodes import attach_native_nodes
+    attach_native_nodes(graph)
+    graph.add_conditional_edges(START, _entry, {"rag": "plan", "native": "fact_plan"})
     graph.add_edge("plan", "execute")
     graph.add_edge("execute", "finalize")
     graph.add_edge("finalize", END)
     return graph
+
+
+def _entry(state: AgentGraphState, runtime: Runtime[AgentGraphContext]) -> str:
+    # Runtime context is supplied by the authenticated composition root, never
+    # model output or checkpoint state. Existing chat keeps its protected path.
+    return "native" if (runtime.context or {}).get("native_runtime") is not None else "rag"
 
 
 @lru_cache(maxsize=1)

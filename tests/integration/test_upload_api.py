@@ -1,6 +1,9 @@
 import hashlib
 import io
 import os
+import threading
+import time
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 from unittest.mock import MagicMock
 
@@ -147,6 +150,53 @@ def upload_dir(monkeypatch, tmp_path: Path):
 
 @pytest.mark.integration
 class TestUploadAPI:
+    def test_independent_slow_validations_can_overlap(self, client, monkeypatch):
+        """Inject slow, rejected validation: no disk write, model or DB mutation."""
+        rendezvous = threading.Barrier(2, timeout=5)
+        concurrent = False
+
+        def slow_rejection(*_):
+            if concurrent:
+                rendezvous.wait()
+            time.sleep(0.1)
+            raise ValueError("test validation failure")
+
+        monkeypatch.setattr("api.routers.upload.validate_document_payload", slow_rejection)
+
+        def submit():
+            r = client.post("/api/v1/upload", files={"file": ("probe.pdf", MINIMAL_PDF, "application/pdf")})
+            assert (r.status_code, r.json()["detail"]) == (400, "test validation failure")
+
+        start = time.perf_counter()
+        submit()
+        submit()
+        sequential = time.perf_counter() - start
+        concurrent = True
+        with ThreadPoolExecutor(max_workers=2) as pool:
+            start = time.perf_counter()
+            futures = [pool.submit(submit) for _ in range(2)]
+            for future in futures:
+                future.result()
+            elapsed = time.perf_counter() - start
+        print(f"two injected validation failures: sequential={sequential:.3f}s concurrent={elapsed:.3f}s")
+
+    def test_payload_validation_runs_off_request_loop(self, client, upload_dir, monkeypatch):
+        from api.routers import upload
+
+        loop_thread = client.portal.call(threading.get_ident)
+        validating_threads = []
+        validate = upload.validate_document_payload
+
+        def observe(*args):
+            validating_threads.append(threading.get_ident())
+            return validate(*args)
+
+        monkeypatch.setattr(upload, "validate_document_payload", observe)
+        response = client.post("/api/v1/upload", files={"file": ("probe.pdf", MINIMAL_PDF, "application/pdf")})
+        assert response.status_code == 200
+        assert len(validating_threads) == 1
+        assert validating_threads[0] != loop_thread
+
     def test_upload_requires_authentication(self):
         app.dependency_overrides[get_db] = _override_get_db
         with TestClient(app) as test_client:

@@ -76,6 +76,25 @@ jobs:
   coverage:
     needs: lint
     runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:16-alpine
+        env:
+          POSTGRES_USER: fra_ci
+          POSTGRES_PASSWORD: fra_ci_fixture
+          POSTGRES_DB: p23_upload_test
+        ports:
+          - 5432/tcp
+        options: >-
+          --health-cmd "pg_isready -U fra_ci -d p23_upload_test"
+          --health-interval 2s --health-timeout 3s --health-retries 20
+      redis:
+        image: redis:7-alpine
+        ports:
+          - 6379/tcp
+        options: >-
+          --health-cmd "redis-cli ping"
+          --health-interval 2s --health-timeout 3s --health-retries 20
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
@@ -87,16 +106,68 @@ jobs:
             requirements/**/*.txt
       - name: Install dependencies
         run: pip install -r requirements/dev.txt
+      - name: PostgreSQL and Redis acceptance receipts
+        env:
+          P23_ISOLATED_POSTGRES_URL: postgresql+psycopg://fra_ci:fra_ci_fixture@127.0.0.1:${{ job.services.postgres.ports[5432] }}/p23_upload_test
+          FRA_P008_REDIS_URL: redis://127.0.0.1:${{ job.services.redis.ports[6379] }}/15
+        run: python -m pytest -q tests/infrastructure/real_services.py --junitxml=p008-services.xml
+      - uses: actions/upload-artifact@v4
+        if: ${{ !cancelled() }}
+        with:
+          name: p008-real-services
+          path: p008-services.xml
       - name: Coverage
-        run: >-
-          pytest tests/ -m "not e2e and not perf"
-          --ignore=tests/e2e
-          --ignore=tests/benchmark
-          --ignore=tests/execution/test_execution_benchmark.py
-          --ignore=tests/memory/test_memory_benchmark.py
-          --ignore=tests/planning/test_complexity_benchmark.py
-          --cov --cov-config=.coveragerc --cov-report=term-missing
+        if: ${{ !cancelled() }}
+        env:
+          P23_ISOLATED_POSTGRES_URL: postgresql+psycopg://fra_ci:fra_ci_fixture@127.0.0.1:${{ job.services.postgres.ports[5432] }}/p23_upload_test
+        run: |
+          docker pull redis:7.4-alpine
+          docker pull tusproject/tusd@sha256:d5e913b2c3884fcd1af7a9b1eb9262fa1d8e01e56db028ccd74b502530251e2e
+          report="$RUNNER_TEMP/qualified-annual-report.pdf"
+          if curl --fail --silent --show-error --max-time 60 \
+              https://static.cninfo.com.cn/finalpage/2026-04-17/1225114741.PDF -o "$report" &&
+              printf '%s  %s\n' 474905deeaf0f875fc0a1b097a626c0c7852c427faadc5d7fc7816cbf45ea288 "$report" | sha256sum -c -; then
+            export FINANCIAL_RAG_TEST_PDF_PATH="$report"
+          else
+            echo "::warning::Qualified external report unavailable; original acceptance assertions remain active."
+          fi
+          pytest tests/ -m "not e2e and not perf" \
+          --ignore=tests/e2e \
+          --ignore=tests/benchmark \
+          --ignore=tests/execution/test_execution_benchmark.py \
+          --ignore=tests/memory/test_memory_benchmark.py \
+          --ignore=tests/planning/test_complexity_benchmark.py \
+          --cov --cov-config=.coveragerc --cov-report=term-missing \
           --cov-fail-under=85 -q
+
+  isolated-compose:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    env:
+      FRA_CI_ID: ${{ github.run_id }}-${{ github.run_attempt }}
+      COMPOSE_PROJECT_NAME: fraaccept${{ github.run_id }}x${{ github.run_attempt }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: Validate and build isolated stack
+        run: |
+          docker compose -f deploy/acceptance.compose.yml config --quiet
+          docker compose -f deploy/acceptance.compose.yml build
+      - name: Start and probe actual services
+        run: bash deploy/acceptance-smoke.sh
+      - name: Preserve diagnostics
+        if: ${{ always() }}
+        run: |
+          docker compose -f deploy/acceptance.compose.yml ps -a --format json > compose-ps.json
+          docker compose -f deploy/acceptance.compose.yml logs --no-color > compose.log
+      - uses: actions/upload-artifact@v4
+        if: ${{ always() }}
+        with:
+          name: isolated-compose-evidence
+          path: |
+            compose-ps.json
+            compose.log
+            compose-receipt.json
+            compose-upload.json
 
   evaluation-contract:
     needs: lint

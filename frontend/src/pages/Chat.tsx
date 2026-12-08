@@ -85,6 +85,8 @@ export function Chat({
   );
   const [discoveryStatus, setDiscoveryStatus] = useState<string | null>(null);
   const [backendConnected, setBackendConnected] = useState(false);
+  const activeStream = useRef<AbortController | null>(null);
+  useEffect(() => () => activeStream.current?.abort(), [threadId]);
   const [historyCollapsed, setHistoryCollapsed] = useState(
     () => window.localStorage.getItem(HISTORY_COLLAPSED_STORAGE_KEY) === 'true',
   );
@@ -164,6 +166,9 @@ export function Chat({
   const handleSend = useCallback(
     async (question: string) => {
       const startedAt = performance.now();
+      activeStream.current?.abort();
+      const controller = new AbortController();
+      activeStream.current = controller;
       const turnId = crypto.randomUUID();
       const userMessage: ChatMessage = {
         id: turnId,
@@ -186,6 +191,7 @@ export function Chat({
           threadId,
           language,
           (delta) => {
+            if (controller.signal.aborted) return;
             streamedMessageId = streamedMessageId ?? crypto.randomUUID();
             streamedContent += delta;
             commitMessages([
@@ -198,7 +204,9 @@ export function Chat({
               },
             ]);
           },
+          controller.signal,
         );
+        if (controller.signal.aborted) return;
         const failureKind = getRuntimeFailureKind(apiResponse.report);
         const localizedFailure = failureKind === 'provider-disabled'
           ? t.chat.providerDisabled
@@ -241,6 +249,7 @@ export function Chat({
         }
         onTurnCompleted(threadId);
       } catch (error: unknown) {
+        if (controller.signal.aborted) return;
         const detail = error instanceof Error ? error.message : t.chat.connectionError;
         commitMessages([
           ...messagesWithQuestion,
@@ -252,7 +261,7 @@ export function Chat({
           },
         ]);
       } finally {
-        setLoading(false);
+        if (activeStream.current === controller) setLoading(false);
       }
     },
     [

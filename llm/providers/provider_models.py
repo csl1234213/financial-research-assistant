@@ -84,6 +84,8 @@ class ChatResponse:
     finish_reason: str | None = None
     provider_request_id: str | None = None
     failure_class: str | None = None
+    tool_calls: tuple[dict, ...] = ()
+    structured_result: dict | None = None
 
     def __post_init__(self):
         """Missing telemetry never changes generation success; never invent counts."""

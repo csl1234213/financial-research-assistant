@@ -308,6 +308,29 @@ def test_competing_document_versions_return_ambiguity_not_latest(persisted_mouta
     assert result.trace["fallback_reason"] == "multiple_matching_facts_or_document_versions"
     assert result.terminal is True
 
+    from models.user import User
+    owners = [User(tenant_id=fixture["tenant_id"], email=f"owner{i}@example.test", password_hash="fixture")
+              for i in range(2)]
+    session.add_all(owners)
+    session.flush()
+    fixture["document"].uploaded_by_user_id = owners[0].id
+    duplicate.uploaded_by_user_id = owners[1].id
+    run = session.scalar(select(FinancialFactIngestionRun).where(FinancialFactIngestionRun.document_id == duplicate.id))
+    fact = next(f for f in fixture["build_facts"](duplicate) if f.metric_id == "total_assets" and f.scope == "CONSOLIDATED")
+    session.add(FinancialFactConflictRecord(run_id=run.run_id, tenant_id=fixture["tenant_id"], document_id=duplicate.id,
+        document_version=duplicate.content_sha256, fact_id=fact.fact_id, identity=list(fact.structured_identity),
+        existing_value=fact.normalized_value, incoming_value=fact.normalized_value+1,
+        existing_provenance={"page": fact.page}, incoming_provenance={"page": fact.page}))
+    session.commit()
+    lookup = partial(lookup_persisted_financial_fact, query="贵州茅台2025年总资产是多少？", company="贵州茅台",
+        canonical_metric="total_assets", fiscal_year="2025", period_semantics="point_in_time",
+        tenant_id=fixture["tenant_id"], session_factory=fixture["session_factory"])
+    owned = lookup(owner_user_id=owners[0].id)
+    assert owned.status == StructuredLookupStatus.FOUND
+    assert {e.metadata["document_version"] for e in owned.evidence} == {fixture["document"].content_sha256}
+    assert lookup(owner_user_id=owners[1].id).status == StructuredLookupStatus.CONFLICT
+    assert lookup().status == StructuredLookupStatus.CONFLICT
+
 
 def test_default_scope_does_not_substitute_parent_only_fact(persisted_moutai):
     fixture = persisted_moutai

@@ -304,17 +304,18 @@ def get_prompt_system_prompt(
     return system_prompt
 
 
-def _format_history(history: Sequence[dict[str, Any]] | None) -> str:
+def _format_history(history: Sequence[dict[str, Any]] | None, *, include_assistant: bool = True) -> str:
     if not history:
         return ""
 
     if any("role" in item or "content" in item for item in history):
         lines: list[str] = []
-        for item in history[-8:]:
+        from llm.context_budget import recent_turns
+        for item in recent_turns(history):
             role = str(item.get("role", "user")).strip().lower()
             content = str(item.get("content", "")).strip()
-            if role in {"user", "assistant"} and content:
-                lines.append(f"{role.title()}: {content[:1500]}")
+            if (role == "user" or (role == "assistant" and include_assistant)) and content:
+                lines.append(f"{role.title()}: {content}")
         return "\n".join(lines)
 
     return "\n".join(
@@ -396,7 +397,9 @@ def _render(
     rendered = definition.content.format(
         question=question,
         context=context,
-        history_text=_format_history(history),
+        # Previous assistant prose is not financial evidence. Research prompts
+        # carry prior user requests only; cited facts must come from this turn.
+        history_text=_format_history(history, include_assistant=name == "direct_chat"),
         response_format=_financial_response_format(
             question, comparison=name == "financial_compare"
         ) if name != "direct_chat" else "",

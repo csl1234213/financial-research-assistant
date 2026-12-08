@@ -75,6 +75,8 @@ class DoubaoProvider(BaseProvider):
         return messages
 
     def chat(self, request: ChatRequest) -> ChatResponse:
+        from llm.context_budget import guard
+        guard(request, self.get_capability().max_context_tokens, request.max_tokens or self._max_tokens)
         client = self._get_client()
         for attempt in range(self._max_retry):
             try:

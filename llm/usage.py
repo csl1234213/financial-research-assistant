@@ -26,7 +26,9 @@ def record_usage(response: ChatResponse) -> None:
     calls = _calls.get()
     if calls is None:
         return
-    available = response.metadata.get("usage_available", response.total_tokens > 0)
+    known = all(value is not None for value in (response.prompt_tokens, response.completion_tokens,
+                                                response.total_tokens))
+    available = known and response.metadata.get("usage_available", True)
     calls.append(
         {
             "provider": response.provider,
