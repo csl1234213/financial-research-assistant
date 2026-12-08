@@ -67,20 +67,35 @@ digest = hashlib.sha256(pdf).hexdigest()
 base = "http://frontend/api/v1"
 with httpx.Client(base_url=base, timeout=15) as http:
     def register():
+        email = f"accept-{secrets.token_hex(8)}@example.com"
         result = http.post("/auth/register", json={
-            "email": f"accept-{secrets.token_hex(8)}@example.com",
+            "email": email,
             "password": secrets.token_urlsafe(24),
         })
         result.raise_for_status()
-        return {"Authorization": "Bearer " + result.json()["token"]}
+        return {"Authorization": "Bearer " + result.json()["token"]}, result.json()["id"]
 
-    owner, other = register(), register()
+    owner, _ = register()
+    other, peer_id = register()
+    # Registration places users in the default tenant. Provision a second
+    # synthetic tenant only in the disposable database to test tenant isolation.
+    from models.tenant import Tenant
+    from models.user import User
+    from sqlalchemy.orm import Session
+    from storage.database import _import_models
+
+    _import_models()
+    engine = create_engine(os.environ["DATABASE_URL"])
+    with Session(engine) as db, db.begin():
+        tenant = Tenant(name="Acceptance peer", slug="acceptance-" + secrets.token_hex(8))
+        db.add(tenant)
+        db.flush()
+        db.get(User, peer_id).tenant_id = tenant.id
     response = http.post("/upload", headers=owner, files={"file": ("fixture.pdf", pdf, "application/pdf")})
     response.raise_for_status()
     task = response.json()
     path = "/tasks/" + task["task_id"]
     assert http.get(path, headers=other).status_code == 403
-    engine = create_engine(os.environ["DATABASE_URL"])
     row = None
     for _ in range(70):
         with engine.connect() as connection:

@@ -50,7 +50,7 @@ services:
     build:
       context: ..
       target: api
-    command: [sh, -ec, "alembic upgrade head && exec uvicorn api.main:app --host 0.0.0.0 --port 8000"]
+    command: [sh, -ec, "alembic upgrade head && python -c 'from storage.database import seed_defaults; seed_defaults()' && exec uvicorn api.main:app --host 0.0.0.0 --port 8000"]
     depends_on:
       postgres: {condition: service_healthy}
       redis: {condition: service_healthy}
