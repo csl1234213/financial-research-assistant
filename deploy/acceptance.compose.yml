@@ -8,6 +8,7 @@ x-runtime: &runtime
     REDIS_URL: redis://redis:6379/0
     CHROMA_HOST: chroma
     CHROMA_PORT: "8000"
+    UPLOAD_DIR: /app/storage/uploads
     ALLOW_REAL_PROVIDER: "false"
     HF_HUB_OFFLINE: "1"
     TRANSFORMERS_OFFLINE: "1"
@@ -45,6 +46,7 @@ services:
     volumes: [chroma:/data]
   backend:
     <<: *runtime
+    volumes: [uploads:/app/storage/uploads]
     build:
       context: ..
       target: api
@@ -62,6 +64,7 @@ services:
       retries: 20
   worker:
     <<: *runtime
+    volumes: [uploads:/app/storage/uploads]
     command: [python, -m, workers.agent_worker]
     healthcheck: {disable: true}
     depends_on:
@@ -80,3 +83,4 @@ volumes:
   pg:
   redis:
   chroma:
+  uploads:

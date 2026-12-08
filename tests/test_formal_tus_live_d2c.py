@@ -414,7 +414,7 @@ print('POST_INDEX_RESTART_READY=PASS')
             for key, value in ready_counts.items():
                 record_property("READY_" + key.upper() + "_CALLS", value)
             assert consumer.handle(message_id, fields) == "ready"
-            publish(finalized.ingestion_job_id, 1, "process_document")
+            publish(finalized.ingestion_job_id, 1, fields["task_type"])
             assert consumer.consume_one() == "ready"
             with factory() as session:
                 assert [

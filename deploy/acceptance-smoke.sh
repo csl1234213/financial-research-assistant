@@ -50,3 +50,53 @@ worker=$("${dc[@]}" ps -q worker)
 test -n "$worker"
 test "$(docker inspect -f '{{.Image}}' "$backend")" = "$(docker inspect -f '{{.Image}}' "$worker")"
 "${dc[@]}" logs worker | grep -F 'TaskWorker started'
+docker cp tests/fixtures/moutai-standard-statements-2025.pdf "$backend:/tmp/fra-acceptance.pdf"
+"${dc[@]}" exec -T backend python - <<'PY' > compose-upload.json
+import hashlib
+import json
+import os
+import secrets
+import time
+from pathlib import Path
+
+import httpx
+from sqlalchemy import create_engine, text
+
+pdf = Path("/tmp/fra-acceptance.pdf").read_bytes()
+digest = hashlib.sha256(pdf).hexdigest()
+base = "http://frontend/api/v1"
+with httpx.Client(base_url=base, timeout=15) as http:
+    def register():
+        result = http.post("/auth/register", json={
+            "email": f"accept-{secrets.token_hex(8)}@example.com",
+            "password": secrets.token_urlsafe(24),
+        })
+        result.raise_for_status()
+        return {"Authorization": "Bearer " + result.json()["token"]}
+
+    owner, other = register(), register()
+    response = http.post("/upload", headers=owner, files={"file": ("fixture.pdf", pdf, "application/pdf")})
+    response.raise_for_status()
+    task = response.json()
+    path = "/tasks/" + task["task_id"]
+    assert http.get(path, headers=other).status_code == 403
+    engine = create_engine(os.environ["DATABASE_URL"])
+    row = None
+    for _ in range(70):
+        with engine.connect() as connection:
+            row = connection.execute(text("""
+                SELECT t.status, t.worker_id, d.content_sha256, d.status AS document_status
+                FROM tasks t JOIN documents d ON d.id=:doc AND d.tenant_id=t.tenant_id
+                WHERE t.public_id=:task
+            """), {"doc": task["document_id"], "task": task["task_id"]}).mappings().one()
+        if row["worker_id"] and row["status"] in {"success", "failed"}:
+            break
+        time.sleep(1)
+    assert row["worker_id"] and row["content_sha256"] == digest
+    ready = http.get("/ready")
+    print(json.dumps({"upload_status": response.status_code, "task_id": task["task_id"],
+                      "document_id": task["document_id"], "worker_claimed": True,
+                      "task_status": row["status"], "document_status": row["document_status"],
+                      "pdf_sha256": digest, "peer_tenant_status": 403, "ready_http": ready.status_code,
+                      "document_ready_and_query": "NOT_EXECUTED"}))
+PY

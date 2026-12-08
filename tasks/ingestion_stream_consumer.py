@@ -5,7 +5,7 @@ import re
 from redis.exceptions import ResponseError
 from sqlalchemy import select
 
-from models.task import Task
+from models.task import Task, TaskType
 
 
 class IngestionStreamConsumer:
@@ -32,7 +32,7 @@ class IngestionStreamConsumer:
             return "rejected"
         with self.session_factory() as session:
             task = session.scalar(select(Task).where(Task.public_id == task_id))
-            if (task is None or task.task_type != "process_document"
+            if (task is None or task.task_type != TaskType.FORMAL_READY_DOCUMENT.value
                     or fields.get("tenant_id") != str(task.tenant_id)
                     or fields.get("task_type") != task.task_type or not task.payload.get("upload_id")):
                 return "rejected"

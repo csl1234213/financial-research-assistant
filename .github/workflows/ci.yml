@@ -167,6 +167,7 @@ jobs:
             compose-ps.json
             compose.log
             compose-receipt.json
+            compose-upload.json
 
   evaluation-contract:
     needs: lint
