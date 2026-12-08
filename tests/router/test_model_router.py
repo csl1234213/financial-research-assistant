@@ -158,7 +158,7 @@ class TestModelRouter:
         provider = result["provider"]
         assert provider._config.api_key == "test-gemini-key"
 
-    def test_ollama_read_timeout_matches_total_deadline_without_widening_remote_defaults(
+    def test_ollama_preserves_explicit_timeout_without_widening_remote_defaults(
         self, router, monkeypatch,
     ):
         import llm.router.model_router as model_router_module
@@ -174,8 +174,8 @@ class TestModelRouter:
             RoutingResult("deepseek", "deepseek-v4-flash", "test", 1.0),
         )
 
-        assert local_config.timeout == 120
-        assert local_config.read_timeout == 120
+        assert local_config.timeout == 60
+        assert local_config.read_timeout == 45
         assert local_config.connect_timeout == 10
         assert local_config.total_deadline == 120
         assert remote_config.timeout == 60

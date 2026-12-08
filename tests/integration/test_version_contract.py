@@ -28,8 +28,8 @@ def test_runtime_configuration_uses_the_release_version_authority() -> None:
 def test_environment_templates_track_the_source_release_version() -> None:
     assert _env_value(ROOT / ".env.example", "APP_VERSION") == BASE_VERSION
     assert _env_value(ROOT / "deploy" / ".env.example", "APP_VERSION") == BASE_VERSION
-    assert _env_value(ROOT / "deploy" / ".env.dev", "APP_VERSION") == BASE_VERSION
-    assert _env_value(ROOT / "deploy" / ".env.prod", "APP_VERSION") == BASE_VERSION
+    for environment in ("dev", "prod"):
+        assert _env_value(ROOT / "deploy" / f".env.{environment}.example", "APP_VERSION") == BASE_VERSION
 
 
 def test_mcp_initialize_reports_the_runtime_release_version() -> None:

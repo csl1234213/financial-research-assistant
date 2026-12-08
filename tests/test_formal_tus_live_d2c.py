@@ -83,8 +83,11 @@ def docker(*arguments):
     return subprocess.run(["docker", *arguments], capture_output=True, text=True, check=True, timeout=40).stdout.strip()
 
 
-def test_real_formal_tus_redis_restart_and_duplicate_delivery(migrated_postgres, tmp_path, record_property):
-    assert tmp_path.drive.upper() == "D:"
+def test_real_formal_tus_redis_restart_and_duplicate_delivery(migrated_postgres, tmp_path, tmp_path_factory,
+                                                             record_property):
+    assert tmp_path.resolve().parent == tmp_path_factory.getbasetemp().resolve()
+    assert not any(tmp_path.iterdir())
+    linux = sys.platform.startswith("linux")
     engine, schema = migrated_postgres
     factory = lambda: Session(engine)  # noqa: E731
     identity = uuid4().hex
@@ -202,15 +205,15 @@ def test_real_formal_tus_redis_restart_and_duplicate_delivery(migrated_postgres,
                 tus_name,
                 "--label",
                 "financial.test=p23-formal-d2c",
-                "-p",
-                "127.0.0.1:50263:8080",
+                *(["--network", "host"] if linux else ["-p", "127.0.0.1:50263:8080"]),
                 "--mount",
                 f"type=bind,source={tus_root},target=/test-data",
                 "tusproject/tusd@sha256:d5e913b2c3884fcd1af7a9b1eb9262fa1d8e01e56db028ccd74b502530251e2e",
-                "-host=0.0.0.0",
+                "-host=127.0.0.1" if linux else "-host=0.0.0.0",
+                "-port=50263" if linux else "-port=8080",
                 "-upload-dir=/test-data",
                 "-max-size=52428800",
-                "-hooks-http=http://host.docker.internal:50262/internal/tus/hooks",
+                f"-hooks-http=http://{'127.0.0.1' if linux else 'host.docker.internal'}:50262/internal/tus/hooks",
                 "-hooks-http-forward-headers=Authorization",
                 "-hooks-enabled-events=pre-create,post-create,pre-finish",
                 "-hooks-http-retry=0",
@@ -454,4 +457,5 @@ print('POST_INDEX_RESTART_READY=PASS')
         if redis_client:
             redis_client.close()
         for name in reversed(containers):
+            assert docker("inspect", name, "--format", '{{index .Config.Labels "financial.test"}}') == "p23-formal-d2c"
             docker("stop", name)

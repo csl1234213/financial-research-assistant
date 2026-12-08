@@ -120,15 +120,53 @@ jobs:
         if: ${{ !cancelled() }}
         env:
           P23_ISOLATED_POSTGRES_URL: postgresql+psycopg://fra_ci:fra_ci_fixture@127.0.0.1:${{ job.services.postgres.ports[5432] }}/p23_upload_test
-        run: >-
-          pytest tests/ -m "not e2e and not perf"
-          --ignore=tests/e2e
-          --ignore=tests/benchmark
-          --ignore=tests/execution/test_execution_benchmark.py
-          --ignore=tests/memory/test_memory_benchmark.py
-          --ignore=tests/planning/test_complexity_benchmark.py
-          --cov --cov-config=.coveragerc --cov-report=term-missing
+        run: |
+          docker pull redis:7.4-alpine
+          docker pull tusproject/tusd@sha256:d5e913b2c3884fcd1af7a9b1eb9262fa1d8e01e56db028ccd74b502530251e2e
+          report="$RUNNER_TEMP/qualified-annual-report.pdf"
+          if curl --fail --silent --show-error --max-time 60 \
+              https://static.cninfo.com.cn/finalpage/2026-04-17/1225114741.PDF -o "$report" &&
+              printf '%s  %s\n' 474905deeaf0f875fc0a1b097a626c0c7852c427faadc5d7fc7816cbf45ea288 "$report" | sha256sum -c -; then
+            export FINANCIAL_RAG_TEST_PDF_PATH="$report"
+          else
+            echo "::warning::Qualified external report unavailable; original acceptance assertions remain active."
+          fi
+          pytest tests/ -m "not e2e and not perf" \
+          --ignore=tests/e2e \
+          --ignore=tests/benchmark \
+          --ignore=tests/execution/test_execution_benchmark.py \
+          --ignore=tests/memory/test_memory_benchmark.py \
+          --ignore=tests/planning/test_complexity_benchmark.py \
+          --cov --cov-config=.coveragerc --cov-report=term-missing \
           --cov-fail-under=85 -q
+
+  isolated-compose:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    env:
+      FRA_CI_ID: ${{ github.run_id }}-${{ github.run_attempt }}
+      COMPOSE_PROJECT_NAME: fraaccept${{ github.run_id }}x${{ github.run_attempt }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: Validate and build isolated stack
+        run: |
+          docker compose -f deploy/acceptance.compose.yml config --quiet
+          docker compose -f deploy/acceptance.compose.yml build
+      - name: Start and probe actual services
+        run: bash deploy/acceptance-smoke.sh
+      - name: Preserve diagnostics
+        if: ${{ always() }}
+        run: |
+          docker compose -f deploy/acceptance.compose.yml ps -a --format json > compose-ps.json
+          docker compose -f deploy/acceptance.compose.yml logs --no-color > compose.log
+      - uses: actions/upload-artifact@v4
+        if: ${{ always() }}
+        with:
+          name: isolated-compose-evidence
+          path: |
+            compose-ps.json
+            compose.log
+            compose-receipt.json
 
   evaluation-contract:
     needs: lint
