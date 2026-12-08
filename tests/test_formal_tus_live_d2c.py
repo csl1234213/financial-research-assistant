@@ -28,7 +28,7 @@ from api.routers.tus_hooks import build_tus_hook_router
 from auth.jwt import create_access_token
 from models.document import Document
 from models.ingestion_persistence import TaskStageCheckpoint
-from models.task import Task
+from models.task import Task, TaskType
 from models.tenant import Tenant
 from models.user import User
 from services.formal_ingestion_composition import FormalIngestionComposition
@@ -324,6 +324,23 @@ def test_real_formal_tus_redis_restart_and_duplicate_delivery(migrated_postgres,
             message_id, fields = redis_client.xreadgroup(
                 consumer.group, consumer.consumer, {consumer.stream: ">"}, count=1, block=1000
             )[0][1][0]
+            assert fields["task_id"] == finalized.ingestion_job_id
+            assert fields["task_type"] == TaskType.FORMAL_READY_DOCUMENT.value
+            assert consumer.handle(message_id, {**fields, "task_type": "process_document"}) == "rejected"
+            assert consumer.handle(message_id, {**fields, "tenant_id": "999"}) == "rejected"
+            # Reject unbound rows before dispatch without modifying the real job.
+            with factory() as session:
+                unbound_id = uuid4().hex
+                session.add(Task(public_id=unbound_id, tenant_id=1, user_id=2,
+                                 task_type=TaskType.FORMAL_READY_DOCUMENT.value, status="pending"))
+                session.commit()
+            try:
+                assert consumer.handle(message_id, {**fields, "task_id": unbound_id}) == "rejected"
+            finally:
+                with factory() as session:
+                    session.delete(session.scalar(select(Task).where(Task.public_id == unbound_id)))
+                    session.commit()
+            assert redis_client.xpending(consumer.stream, consumer.group)["pending"] == 1
             # Execute genuine operators; stop strictly before formal promotion.
             for _ in range(5):
                 assert runtime.executor.run_one(finalized.ingestion_job_id) == "completed"
@@ -416,6 +433,7 @@ print('POST_INDEX_RESTART_READY=PASS')
             assert consumer.handle(message_id, fields) == "ready"
             publish(finalized.ingestion_job_id, 1, fields["task_type"])
             assert consumer.consume_one() == "ready"
+            assert redis_client.xpending(consumer.stream, consumer.group)["pending"] == 0
             with factory() as session:
                 assert [
                     (row.checkpoint_id, row.artifact_id, row.artifact_sha256)

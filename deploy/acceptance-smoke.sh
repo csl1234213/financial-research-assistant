@@ -92,11 +92,17 @@ with httpx.Client(base_url=base, timeout=15) as http:
         if row["worker_id"] and row["status"] in {"success", "failed"}:
             break
         time.sleep(1)
-    assert row["worker_id"] and row["content_sha256"] == digest
+    assert row["content_sha256"] == digest
     ready = http.get("/ready")
-    print(json.dumps({"upload_status": response.status_code, "task_id": task["task_id"],
-                      "document_id": task["document_id"], "worker_claimed": True,
+    print(json.dumps({"upload_status": response.status_code, "upload_accepted": True,
+                      "task_id": task["task_id"], "document_id": task["document_id"],
+                      "worker_claimed": bool(row["worker_id"]),
+                      "processing_succeeded": row["status"] == "success",
+                      "processing_timed_out": row["status"] not in {"success", "failed"},
+                      "document_ready": "NOT_EXECUTED",
+                      "verified_answer": "NOT_EXECUTED",
                       "task_status": row["status"], "document_status": row["document_status"],
                       "pdf_sha256": digest, "peer_tenant_status": 403, "ready_http": ready.status_code,
-                      "document_ready_and_query": "NOT_EXECUTED"}))
+                      "path": "PROCESS_DOCUMENT"}))
+    assert row["worker_id"], "No persisted Worker claim before probe deadline"
 PY
