@@ -1,5 +1,10 @@
 # 工程能力验证记录：首个可独立验收的 P0 切片
 
+P0 收尾：[最终收据与验收状态](docker-acceptance.md#final-p0-receipts)。
+隔离 Docker、正式 tus 重放及本地 E5 离线编码 PASS；普通上传和领取 PASS，
+处理 FAILED；可信答案与产品恢复 NOT_EXECUTED；真实 Ollama 和发布 BLOCKED。
+P0-01–08 原证据等级不变。
+
 P0-09：[Docker 隔离验收与故障排查](docker-acceptance.md)，含 P0-01–09 的证据等级及未验收边界。
 
 P0-09B：隔离 Compose 基础设施 PASS（两次远端收据）；产品 E2E PARTIAL，

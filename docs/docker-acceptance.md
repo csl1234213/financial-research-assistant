@@ -1,5 +1,34 @@
 # Docker acceptance (P0-09)
 
+## Final P0 receipts
+
+[48082273961](https://github.com/csl1234213/financial-research-assistant/actions/runs/48082273961)
+and [48082364316](https://github.com/csl1234213/financial-research-assistant/actions/runs/48082364316)
+passed isolated Compose. Task IDs 3ec166a82fc946c0 and 5104699c09f04961:
+authenticated upload 200, cross-tenant 403, worker claim true, task and
+document failed, service /ready 200. Document READY and verified answer
+NOT_EXECUTED. Old receipts do not establish the terminal error; the probe
+now records a bounded classification without exposing exception bodies.
+
+Both Coverage jobs: 3473 passed, 1 failed, 24 skipped, 8 warnings, 88.62%
+against 85%. Formal tus replay PASS on real services, including identity,
+bad type/tenant/missing binding rejection, Redis restart, duplicate replay,
+ACK/Pending, stable checkpoint/artifact and document assertions. The only
+failure is the unavailable sealed Git object; do not modify the AST assertion.
+
+Local E5 snapshot loaded offline on CPU. English query and Chinese passage
+produced shape (2,384) and norms [1,1]; a fresh ephemeral Chroma collection
+accepted the passage vector and returned its ID. Existing index compatibility
+and semantic accuracy NOT_EXECUTED. Local Docker and Ollama unavailable.
+
+Default seeding checks for an existing tenant; restart/concurrent seeding
+NOT_EXECUTED. Rejected stream identities do not ACK the pending entry
+(verified by tus regression); this does not establish poison-message cleanup.
+No change to either policy. Worker process kill, product session recovery
+and end-to-end verified answer NOT_EXECUTED. Resume with an isolated engine,
+approved cached E5 mounted read-only, a supported local Ollama model, and
+the original trusted sealed Git object for the release suite.
+
 ## P0-09C receipts and blockers
 
 Runs [48081133062](https://github.com/csl1234213/financial-research-assistant/actions/runs/48081133062)

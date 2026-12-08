@@ -109,6 +109,11 @@ with httpx.Client(base_url=base, timeout=15) as http:
         time.sleep(1)
     assert row["content_sha256"] == digest
     ready = http.get("/ready")
+    terminal = http.get(path, headers=owner)
+    terminal.raise_for_status()
+    error = str(terminal.json().get("error") or "").lower()
+    error_kind = ("embedding_resource" if any(word in error for word in ("huggingface", "offline mode",
+                  "embedding model")) else "unclassified" if error else None)
     print(json.dumps({"upload_status": response.status_code, "upload_accepted": True,
                       "task_id": task["task_id"], "document_id": task["document_id"],
                       "worker_claimed": bool(row["worker_id"]),
@@ -117,6 +122,7 @@ with httpx.Client(base_url=base, timeout=15) as http:
                       "document_ready": "NOT_EXECUTED",
                       "verified_answer": "NOT_EXECUTED",
                       "task_status": row["status"], "document_status": row["document_status"],
+                      "task_error_kind": error_kind,
                       "pdf_sha256": digest, "peer_tenant_status": 403, "ready_http": ready.status_code,
                       "path": "PROCESS_DOCUMENT"}))
     assert row["worker_id"], "No persisted Worker claim before probe deadline"
