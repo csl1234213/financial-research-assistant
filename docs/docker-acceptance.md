@@ -1,5 +1,30 @@
 # Docker acceptance (P0-09)
 
+## P0-09B run receipts
+
+[48063114888](https://github.com/csl1234213/financial-research-assistant/actions/runs/48063114888)
+and [48063238975](https://github.com/csl1234213/financial-research-assistant/actions/runs/48063238975)
+both passed isolated-compose. Downloaded receipts confirm six running services,
+backend health through Nginx, migration 20261002_10, actual PostgreSQL/Redis/Chroma
+read/write and no loaded model. The job also checked matching runtime image IDs
+and the Worker startup message. These receipts did not test /ready or upload.
+
+Latest baseline coverage: 3472 passed, 2 failed, 24 skipped, 8 warnings.
+The official report SHA check succeeded and both narrative fixture cases no
+longer failed. Remaining: missing sealed Git object (BLOCKED) and tus replay
+returning rejected after the real stage run and subprocess promotion (FAILED).
+The isolated stream consumer was still requiring process_document even though
+the durable row and dispatcher use formal_ready_document. Keep the tenant,
+upload binding and exact message-to-DB task-type checks; use the durable task
+type in the duplicate replay. Real-service retest is required.
+
+The upload probe now uses a per-project shared uploads volume (same mount path
+and runtime UID), separate registered tenants, and checks the document SHA
+and persisted Worker owner via PostgreSQL. It records actual /ready HTTP and
+task/document state but does not authorize a document READY claim. With no
+approved model cache available on the runner, model-dependent E2E is BLOCKED.
+No synthetic model was introduced to satisfy this gate.
+
 Use the independent isolated-compose CI job, not the production Compose project.
 It runs config → build → up → ps/logs → probes. It mounts no host data, publishes
 no host ports and uses an internal network and disposable runner volumes. Backend
