@@ -1,0 +1,56 @@
+{
+  "injections": [
+    {
+      "injected": 429,
+      "http_attempts": 3,
+      "retry_count": 2,
+      "backoff_seconds": [
+        1.1154947686426337,
+        2.1630590040853424
+      ],
+      "final_error_class": "RateLimitError",
+      "retry_after_respected": true,
+      "bounded": true,
+      "scope": "Real SDK and adapter, not full application state"
+    },
+    {
+      "injected": 503,
+      "http_attempts": 3,
+      "retry_count": 2,
+      "backoff_seconds": [
+        1.1276117651238469,
+        2.0578628854307635
+      ],
+      "final_error_class": "ProviderError",
+      "retry_after_respected": null,
+      "bounded": true,
+      "scope": "Real SDK and adapter, not full application state"
+    },
+    {
+      "injected": "timeout",
+      "http_attempts": 1,
+      "retry_count": 0,
+      "backoff_seconds": [],
+      "final_error_class": "ProviderTimeoutError",
+      "retry_after_respected": null,
+      "bounded": true,
+      "scope": "Real SDK and adapter, not full application state"
+    }
+  ],
+  "chroma": {
+    "injected": "chroma_unavailable",
+    "outcome": "Exception propagated; no invented evidence",
+    "returned_evidence": false,
+    "scope": "Retriever seam; HTTP error UX/state not verified"
+  },
+  "redis": {
+    "injected": "redis_unavailable",
+    "cache_miss_safe": true,
+    "cache_recovered": true,
+    "broker_db_polling_fallback": true,
+    "scope": "Cache/broker classes; actual worker DB polling and full conversation persistence not verified"
+  },
+  "real_provider_calls": 0,
+  "production_dependencies_stopped": false,
+  "conversation_state_check": "NOT_VERIFIED"
+}

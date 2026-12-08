@@ -2,7 +2,10 @@
 
 import asyncio
 import json
+import math
+import random
 import time
+from email.utils import parsedate_to_datetime
 from typing import Literal
 
 import httpx
@@ -169,6 +172,28 @@ STEPS = {
     "safe_failure": refuse,
 }
 MODEL_NODES = {"structured_intent", "tool_selection", "answer_generation"}
+
+
+def retry_delay(error, retries):
+    if retries:
+        return None
+    delay = min(0.05 * 2**retries, 1.0) + random.uniform(0, 0.025)
+    if isinstance(error, httpx.ConnectError):
+        return delay
+    if error.response.status_code not in {429, 502, 503, 504}:
+        return None
+    value = error.response.headers.get("Retry-After")
+    # Preserve immediate 429 unless upstream supplies an explicit retry policy.
+    if value is None:
+        return None if error.response.status_code == 429 else delay
+    try:
+        try:
+            wait = float(value)
+        except ValueError:
+            wait = parsedate_to_datetime(value).timestamp() - time.time()
+        return max(delay, wait) if math.isfinite(wait) else None
+    except (ValueError, TypeError, OverflowError, OSError):
+        return None
 NEXT = {
     "fact_plan": "structured_intent",
     "structured_intent": "tool_selection",
@@ -186,6 +211,7 @@ def wrapped(name, action):
         s = dict(state["native"])
         start = time.monotonic()
         s["retry"] = False
+        backoff = None
         if name in MODEL_NODES:
             s["model_count"] += 1
         if name == "tool_execution":
@@ -198,18 +224,17 @@ def wrapped(name, action):
                     if start >= r["deadline"]:
                         raise TimeoutError()
                     s.update(await action(s, r))
-        except httpx.ConnectError:
-            if name in MODEL_NODES and not s["retries"] and r["deadline"] - time.monotonic() > 0.05:
+        except (httpx.ConnectError, httpx.HTTPStatusError) as exc:
+            delay = retry_delay(exc, s["retries"]) if name in MODEL_NODES else None
+            if delay is not None and r["deadline"] - time.monotonic() > delay:
                 s.update(retries=1, retry=True)
-                await asyncio.sleep(0.05)
+                backoff = delay
+                await asyncio.sleep(delay)
             else:
-                s["error"] = (502, "NATIVE_PROTOCOL_UNAVAILABLE")
+                limited = isinstance(exc, httpx.HTTPStatusError) and exc.response.status_code == 429
+                s["error"] = (429, "UPSTREAM_RATE_LIMIT") if limited else (502, "NATIVE_PROTOCOL_UNAVAILABLE")
         except (TimeoutError, httpx.TimeoutException):
             s["error"] = (504, "NATIVE_DEADLINE")
-        except httpx.HTTPStatusError as exc:
-            s["error"] = (
-                (429, "UPSTREAM_RATE_LIMIT") if exc.response.status_code == 429 else (502, "UPSTREAM_HTTP_ERROR")
-            )
         except ValidationError:
             s["error"] = (422, "STRUCTURED_OUTPUT_ERROR")
         except HTTPException as exc:
@@ -225,6 +250,7 @@ def wrapped(name, action):
                 "error": (s.get("error") or [None, None])[1],
                 "tool_count": s["tool_count"],
                 "model_count": s["model_count"],
+                "backoff_seconds": backoff,
             },
         )
         return {"native": s}

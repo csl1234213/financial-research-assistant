@@ -27,6 +27,11 @@ Q = "贵州茅台2025年总资产是多少？"
         ("retry", 200),
         ("unavailable", 502),
         ("rate_limit", 429),
+        ("rate_limit_budget", 429),
+        ("rate_limit_recover", 200),
+        ("service_recover", 200),
+        ("service_down", 502),
+        ("forbidden", 502),
         ("invalid_json", 422),
         ("missing", 422),
         ("type", 422),
@@ -93,6 +98,14 @@ def test_native_fact_endpoint(case, expected, request, monkeypatch):
         assert req.url.path == "/api/chat" and body["stream"] is False
         message = {"role": "assistant", "content": ""}
         if "format" in body:
+            if case == "rate_limit_budget":
+                return httpx.Response(429, headers={"Retry-After": "99999"})
+            if case == "rate_limit_recover" and len(requests) == 1:
+                return httpx.Response(429, headers={"Retry-After": "0"})
+            if case == "service_down" or (case == "service_recover" and len(requests) == 1):
+                return httpx.Response(503)
+            if case == "forbidden":
+                return httpx.Response(403)
             if case == "rate_limit":
                 return httpx.Response(429)
             if case == "unavailable" or (case == "retry" and len(requests) == 1):
@@ -134,6 +147,12 @@ def test_native_fact_endpoint(case, expected, request, monkeypatch):
     response = TestClient(app).post("/api/v1/chat/native-fact", json={"question": Q})
     assert response.status_code == expected, response.text
     assert len(seen) <= 1 and len(requests) <= 4
+    if case in {"rate_limit_budget", "forbidden"}:
+        assert len(requests) == 1 and seen == []
+    if case == "service_down":
+        assert len(requests) == 2 and seen == []
+    if case in {"rate_limit_recover", "service_recover"}:
+        assert len(requests) == 4 and len(seen) == 1
     if case != "unsupported":
         trace, status, meta = traces[0]
         path = [span.node_name for span in trace.spans]
